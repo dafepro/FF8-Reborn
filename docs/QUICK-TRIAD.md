@@ -2,6 +2,10 @@
 
 One installer adds four Triple Triad features and two battle options to FFVIII Remastered. They work at Original or 60 FPS, independently of the game's 3× speed setting.
 
+## Field movement at 60 FPS
+
+The movement fix applies automatically to all fields. Characters keep their scripted speeds, even when they start running after a delay, as the MiniMog kid does in Balamb Garden. Each 60 FPS movement update covers half a step. Switching to Original or using the built-in 3× boost immediately returns to the game's full steps.
+
 ## Choose a hand
 
 Pick and confirm your first five cards normally. The next time you choose a hand, the game displays those cards and highlights **Memory**. Press your usual confirm button to reuse them. You can still review and edit the hand before starting the match.
@@ -19,7 +23,7 @@ The game handles invitations, rules and quest events normally. The prompt skips 
 ## Install or upgrade
 
 1. Close FFVIII and its launcher. Keep a separate save from before you use the battle options. The game saves the resulting magic, AP, learned abilities and cards normally.
-2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check the detected Steam game folder and choose **Install**. You can upgrade earlier Quick Triad builds (`2a44a85`, `d651c9a` and `aadafac`) directly. You do not need to install standard Reborn first.
+2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check the detected Steam game folder and choose **Install**. You can upgrade earlier Quick Triad builds (`2a44a85`, `d651c9a`, `aadafac` and `8f5689c`) directly. You do not need to install standard Reborn first.
 3. On Steam Deck, use **FF8-Reborn-Quick-Triad-Deck-Setup** instead. In Desktop Mode, mark the file executable in its properties and run it. Use the Deck build only on the Deck.
 4. Launch through Steam and play. To change defaults, press **F8**, then **Tab** until **Gameplay** is highlighted and press **Enter**. Use the arrows to change a row. On a controller use **Select + Start**, switch sections with the shoulders and adjust with the D-pad.
 

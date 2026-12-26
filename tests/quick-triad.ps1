@@ -8,7 +8,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $include=(Resolve-Path -LiteralPath $GlewInclude).Path
 $compiler=(Get-Command $Zig -CommandType Application).Source
 $libs='-lopengl32','-lgdi32','-luser32','-lcomctl32','-lshell32','-lwinhttp','-ladvapi32'
-$cases='quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
+$cases='field_movement','quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
        'battle_qol','card_transition','frame_rate_settings','controller_shortcuts','filter_panel_resize','motion_settings'
 # Reborn uses a single settings mutex, so run the two suites sequentially.
 foreach($target in 'windows','deck'){
