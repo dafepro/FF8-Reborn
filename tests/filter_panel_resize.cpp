@@ -283,5 +283,29 @@ int main(){
             }
         }
     }
-    puts("Menu sections, zoom, focus, unsaved changes, three shortcut recorders and update dialog: visual checks passed");
+    // Supported Steam builds have an extra section. Exercise its own
+    // drawing path and resize the feedback tile across message changes.
+    display_settings.engine_ready=true;
+    retro_panel::focus_section(retro_panel::Section::Gameplay);
+    for(int scale:{70,100,150}){
+        display_settings.menu_scale=scale;
+        for(auto id:retro_panel::gameplay_order)
+            demand(ui::draw(display_settings.retro,id,0,1280,720),"gameplay rows");
+    }
+    auto notice=[](){
+        const auto p=qol_notice::place(1280,720,50);
+        demand(p.x>=0&&p.y>=0&&p.y+p.h<=670,"notice overlaps FPS");
+        demand(qol_notice::draw(0,p)&&!qol_notice::changed,"gameplay notice");
+        demand(qol_notice::tile.w==qol_notice::width()&&qol_notice::tile.h==qol_notice::height(),"notice size");
+    };
+    qol_notice::progress={52,7,0x12};
+    notice();
+    demand(qol_notice::positions==0x12&&qol_notice::tile.h==39,"wanted slots");
+    qol_notice::show(L"Rematch queued");notice();
+    demand(qol_notice::tile.h==54,"simultaneous status and prizes");
+    qol_notice::progress={};notice();
+    demand(qol_notice::tile.h==24,"status only");
+    qol_notice::until=0;
+    demand(!qol_notice::visible(),"expired notice");
+    puts("Menu sections, gameplay notices, zoom, focus, unsaved changes, three shortcut recorders and update dialog: visual checks passed");
 }

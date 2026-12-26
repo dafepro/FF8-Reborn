@@ -67,6 +67,7 @@ API_LIST(DECLARE)
 static bool loaded=false,inside=false,enabled=true,can_present=false,accessibility_test=false,diagnostic_trace=false,slow_capture_test=false,capture_cache_off=false;
 #include "retro_settings.h"
 #include "controller_bindings.h"
+#include "card_recipes.h"
 struct DisplaySettings {
     // Stored by earlier versions for "follow the display".
     static constexpr int auto_fps=-1;
@@ -89,7 +90,8 @@ struct DisplaySettings {
     std::atomic<int> previous_filter_shortcut{controller_bindings::previous};
     std::atomic<int> next_filter_shortcut{controller_bindings::next};
     bool wide=true,atlas=true,field_sides=true;
-    bool quick_rewards=true;
+    bool quick_rewards=true,reuse_hand=true,quick_rematch=true,draw_100=true;
+    int ap_multiplier=2,card_target=card_recipes::elnoyle;
     // The pack of sharper textures, where it is next to the game.
     bool hd_textures=true;
     // The sharp backgrounds of the fields, from the same pack, on a switch of their own.
@@ -123,6 +125,13 @@ void DisplaySettings::load(const wchar_t* path){
     atlas=GetPrivateProfileIntW(L"Display",L"Atlas",1,path)!=0;
     field_sides=GetPrivateProfileIntW(L"Display",L"FieldSides",1,path)!=0;
     quick_rewards=GetPrivateProfileIntW(L"TripleTriad",L"QuickRewards",1,path)==1;
+    reuse_hand=GetPrivateProfileIntW(L"TripleTriad",L"ReuseHand",1,path)==1;
+    quick_rematch=GetPrivateProfileIntW(L"TripleTriad",L"QuickRematch",1,path)==1;
+    const int target=GetPrivateProfileIntW(L"TripleTriad",L"CardTarget",card_recipes::elnoyle,path);
+    card_target=card_recipes::valid(target)?target:-1;
+    draw_100=GetPrivateProfileIntW(L"Battle",L"Draw100",1,path)==1;
+    const int ap=GetPrivateProfileIntW(L"Battle",L"GFAP",2,path);
+    ap_multiplier=ap==2||ap==4?ap:1;
     hd_textures=GetPrivateProfileIntW(L"Display",L"HDTextures",1,path)!=0;
     hd_backgrounds=GetPrivateProfileIntW(L"Display",L"HDBackgrounds",1,path)!=0;
     fps_counter=std::clamp(int(GetPrivateProfileIntW(L"Display",L"FPSCounter",0,path)),0,3);
@@ -669,6 +678,7 @@ struct TextureState {GLint id=0,env=GL_MODULATE;bool enabled=false;float matrix[
 #include "retro_panel_draw.h"
 #include "chocobo_notice_sound.h"
 #include "update_notice.h"
+#include "qol_notice.h"
 static std::shared_ptr<TextureCopy> freeze_texture(GLuint id){
     auto found=texture_cache.find(id);if(found!=texture_cache.end())return found->second;
     demand((uintptr_t)copy_image>3&&(uintptr_t)copy_image!=UINTPTR_MAX,"texture snapshots require copy image support");
@@ -3396,7 +3406,8 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
     const float notice_alpha=offered&&!panel?update_notice::lifetime.opacity(offered,now()):0.f;
     auto& quick=retro_panel::quick_notice;
     const float quick_alpha=!panel&&quick.profile>=0?quick.opacity(GetTickCount64()):0.f;
-    if(!panel&&!counter&&!blur&&notice_alpha<=0&&quick_alpha<=0&&(!enabled||!display_settings.retro.active())&&!retro_display::valid_front)return false;
+    const bool show_qol=!panel&&quick_alpha<=0&&qol_notice::visible();
+    if(!panel&&!counter&&!blur&&notice_alpha<=0&&quick_alpha<=0&&!show_qol&&(!enabled||!display_settings.retro.active())&&!retro_display::valid_front)return false;
     RECT rect{};
     if(!GetClientRect(WindowFromDC(handle),&rect)){retro_display::valid_front=false;history.previous_time=0;return false;}
     w=rect.right;h=rect.bottom;
@@ -3414,14 +3425,18 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
     const int counter_h=fps_counter::tile_h*scale;
     const auto notice=notice_alpha>0?update_notice::place(w,h,counter_h):update_notice::Placement{};
     const int occupied=notice.h?h-notice.y:counter_h;
-    const auto feedback=quick_alpha>0?filter_notice::place(w,h,occupied,quick.profile):update_notice::Placement{};
+    const auto feedback=quick_alpha>0?filter_notice::place(w,h,occupied,quick.profile):
+                        show_qol?qol_notice::place(w,h,occupied):update_notice::Placement{};
     const int overlay_w=panel?w:std::max({fps_counter::tile_w*scale,notice.x+notice.w,feedback.x+feedback.w});
     const int overlay_h=panel?h:feedback.h?h-feedback.y:occupied;
     if(!retro_display::begin_window(filter,handle,w,h,panel||scale||notice.h||feedback.h,overlay_w,overlay_h,outer_restores))return false;
     if(scale&&!retro_display::retiring_front)fps_counter::draw(w,h,scale);
     if(notice_alpha>0&&!retro_display::retiring_front&&update_notice::draw(0,notice,notice_alpha)&&drawn_notice)
         *drawn_notice=offered;
-    if(feedback.h&&!retro_display::retiring_front)filter_notice::draw(0,feedback,quick.profile,quick_alpha);
+    if(feedback.h&&!retro_display::retiring_front){
+        if(show_qol)qol_notice::draw(0,feedback);
+        else filter_notice::draw(0,feedback,quick.profile,quick_alpha);
+    }
     if(panel&&!retro_display::retiring_front)
         retro_panel_draw::draw(display_settings.retro,retro_panel::selected(),0,w,h,!enabled);
     return true;
@@ -4604,6 +4619,10 @@ static BOOL WINAPI swap_hook(HDC handle){
     array_shadow.valid=false;forget_fixed_state();
     if(!deck_renderer)initialize_capture_observers();
 #ifdef GEO_NATIVE_CAPTURE
+    const int scene=game_mode();
+    retro_panel::card_keys::context(scene==engine_rate::card_game_mode&&retro_panel::attached&&retro_panel::focused(retro_panel::attached));
+    engine_rate::quick_rematch::tick(scene,retro_panel::card_keys::take(retro_panel::card_keys::rematch));
+    engine_rate::card_tracker::tick(scene);
     // The game's own speed-up (three times as fast) is its limiter's doing: while it is on, fields and the
     // world map are that limiter's again (engine_rate.h).
     if(engine_rate::lend(engine_rate::boosted()))can_present=false;
@@ -5426,6 +5445,7 @@ static void forget_deleted_context(){
     retro_panel_draw::forget();
     update_notice::tile={};
     filter_notice::tile={};
+    qol_notice::tile={};
     fps_counter::forget();
     atlas_detail_texture=0;atlas_allocation_attempted=false;native_atlas_view=unread_atlas_view;deck_draw_mode=unknown_draw_mode;deck_world={};world_state::state={};world_state::tracking=false;
     retro_display::forget();

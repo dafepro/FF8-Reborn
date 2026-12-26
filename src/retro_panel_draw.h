@@ -3,20 +3,21 @@
 namespace retro_panel_draw {
 #include "ffvi_menu_canvas.h"
 static Surface panel;
-static std::array<int,59> last_state{};
+static std::array<int,64> last_state{};
 static unsigned last_update_revision=0;
 static bool painted=false;
 constexpr int display_width=256,filter_width=256,side_width=126;
 constexpr int main_y=26,first_y=32,filter_row=17,display_row=17;
 constexpr int left=24,output_height=15,footer_height=40;
 constexpr int section_height=22,keys_height=112,menu_gap=4;
-static constexpr const wchar_t* section_names[]={L"Display",L"Screen filter",L"Menu settings"};
+static constexpr const wchar_t* section_names[]={L"Display",L"Screen filter",L"Menu settings",L"Gameplay"};
 static int main_width(retro_panel::Section page){
     return page==retro_panel::Section::ScreenFilter?filter_width:display_width;
 }
 static int design_width(retro_panel::Section page){return main_width(page)+menu_gap+side_width;}
 static int row_top(int id,bool restore_visible){
     using namespace retro_panel;
+    if(id>=QuickRewards&&id<RowCount)return first_y+(id-QuickRewards)*display_row;
     const auto m=std::find(std::begin(menu_order),std::end(menu_order),id);
     if(m!=std::end(menu_order))return first_y+int(m-menu_order)*display_row;
     const auto d=std::find(std::begin(display_order),std::end(display_order),id);
@@ -28,7 +29,8 @@ static int row_top(int id,bool restore_visible){
 constexpr int tuning_top=first_y+filter_row;
 static int footer_top(retro_panel::Section page,bool restore_visible){
     using namespace retro_panel;
-    if(page==Section::MenuSettings)return row_top(display_settings.engine_ready?QuickRewards:NextFilterShortcut,false)+display_row+5;
+    if(page==Section::MenuSettings)return row_top(NextFilterShortcut,false)+display_row+5;
+    if(page==Section::Gameplay)return row_top(GfAp,false)+display_row+5;
     return page==Section::Display?row_top(InstalledVersion,false)+display_row+5:
                                   row_top(SaveCustom,restore_visible)+filter_row+5;
 }
@@ -287,9 +289,33 @@ static void draw_menu_settings(Canvas& c,int selected){
     bind(MenuShortcut,display_settings.menu_shortcut);
     bind(PreviousFilterShortcut,display_settings.previous_filter_shortcut);
     bind(NextFilterShortcut,display_settings.next_filter_shortcut);
-    if(display_settings.engine_ready)
-        row_label(c,QuickRewards,selected,row_top(QuickRewards,false),display_row,menu_locale::text(L"Quick card rewards"),
-                  menu_locale::text(display_settings.quick_rewards?L"On":L"Off"),display_width-9);
+}
+static void draw_gameplay(Canvas& c,int selected,int footer){
+    using namespace retro_panel;
+    static constexpr const wchar_t* names[]={L"Quick card rewards",L"Reuse last hand",L"Quick rematch",
+        L"Track card level",L"Target card",L"Draw to 100",L"GF ability points"};
+    static_assert(std::size(names)==std::size(gameplay_order));
+    const auto& s=display_settings;
+    const int visible=std::max(1,(footer-5-first_y)/display_row);
+    const int start=std::max(0,selected-QuickRewards-visible+1);
+    const auto toggle=[](bool on){return menu_locale::text(on?L"On":L"Off");};
+    for(int i=start;i<int(std::size(gameplay_order))&&i<start+visible;++i){
+        const auto id=gameplay_order[i];
+        std::wstring value;
+        switch(id){
+        case QuickRewards:value=toggle(s.quick_rewards);break;
+        case ReuseHand:value=toggle(s.reuse_hand);break;
+        case QuickRematch:value=toggle(s.quick_rematch);break;
+        case TargetLevel:value=s.card_target<0?toggle(false):std::to_wstring(card_recipes::level(s.card_target));break;
+        case TargetCard:value=card_recipes::valid(s.card_target)?card_recipes::recipes[s.card_target].card:L"-";break;
+        case Draw100:value=toggle(s.draw_100);break;
+        case GfAp:value=std::to_wstring(s.ap_multiplier)+L"x";break;
+        default:continue;
+        }
+        const bool active=editable(s.retro,id);
+        row_label(c,id,selected,first_y+(i-start)*display_row,display_row,menu_locale::text(names[i]),
+                  value.c_str(),display_width-9,active?ink:muted,active?mint:muted,id==TargetCard?6:0);
+    }
 }
 static void draw_shortcut_capture(Canvas& c,int mw){
     using namespace retro_panel;
@@ -335,6 +361,7 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
     if(selected==Textures)return texture_help(texture_view());
     if(selected==Backgrounds)return menu_locale::text(L"Sharper pre-rendered backgrounds. They come with the HD textures download.");
     if(selected==ModUpdate){
+        if(update==update_available)return menu_locale::text(L"This update replaces Quick Triad with standard Reborn.");
         wchar_t detail[96]{};
         if(update_detail)update_detail(detail,std::size(detail));
         detail[std::size(detail)-1]=0;
@@ -344,6 +371,17 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
     switch(selected){
         case MenuSize:return menu_locale::text(L"Adjust the menu size. Enter / A resets it to 100%.");
         case QuickRewards:return menu_locale::text(L"Collect all won cards at once after choosing prizes.");
+        case ReuseHand:return menu_locale::text(L"F6 or Select + X fills an empty hand. Confirm to play.");
+        case QuickRematch:return menu_locale::text(L"F7 or Select + Y queues or cancels a rematch.");
+        case TargetLevel:return menu_locale::text(L"Choose a card level or Off. Pick a card below.");
+        case TargetCard:{
+            const int id=display_settings.card_target;
+            if(!card_recipes::valid(id))return L"";
+            const auto& recipe=card_recipes::recipes[id];
+            return std::to_wstring(recipe.need)+L" x "+recipe.card+L"  >  "+recipe.reward;
+        }
+        case Draw100:return menu_locale::text(L"A successful Draw fills that spell to 100. Stock only.");
+        case GfAp:return menu_locale::text(L"Multiply GF ability points. EXP stays the same.");
         case MenuShortcut:case PreviousFilterShortcut:case NextFilterShortcut:
             return menu_locale::text(L"Enter / A records a shortcut. Left restores its default.");
         case Aspect:return menu_locale::text(L"Set the game screen format.");
@@ -396,14 +434,21 @@ static void render(Canvas& c,const RetroSettings& s,int selected,bool bypass,boo
     const int footer=record||update_prompt?first_y+41+2*display_row+menu_gap+5:confirm_close?first_y+3*display_row+5:
         std::min(footer_top(page,can_restore(s)),int(std::lround(c.height/c.scale))-footer_height-2);
     c.window(0,main_y,mw,footer-main_y-menu_gap,false,false);
-    const int tab_width=(design_width(page)-2*menu_gap)/3;
-    for(int section=0;section<int(std::size(section_names));++section){
-        const int x=section*(tab_width+menu_gap);
-        c.window(x,0,tab_width,section_height,section==int(page),false);
+    const int tabs=section_count();
+    // Distribute spare space after fitting each translated title, so
+    // the selection cursor never takes the place of the last letters.
+    const int available_width=design_width(page)-(tabs-1)*menu_gap;
+    int spare=available_width;
+    for(int i=0;i<tabs;++i)spare-=text_width(menu_locale::text(section_names[i]));
+    int x=0;
+    for(int section=0;section<tabs;++section){
         const wchar_t* title=menu_locale::text(section_names[section]);
-        const int text_x=x+(tab_width-text_width(title))/2;
-        c.label(title,text_x,0,x+tab_width,section_height,0,ink);
+        const int tab_width=tabs==3?available_width/tabs:text_width(title)+spare/tabs+(section<spare%tabs);
+        c.window(x,0,tab_width,section_height,section==int(page),false);
+        const int text_x=x+std::max(choose&&section==int(pending_section)?21:4,(tab_width-text_width(title))/2);
+        c.label(title,text_x,0,x+tab_width-3,section_height,0,ink);
         if(choose&&section==int(pending_section))c.cursor(x+4,3);
+        x+=tab_width+menu_gap;
     }
     std::wstring available;
 #ifdef GEO_NATIVE_CAPTURE
@@ -424,6 +469,7 @@ static void render(Canvas& c,const RetroSettings& s,int selected,bool bypass,boo
     else{
         if(filter)draw_filter(c,s,selected,w,h,footer);
         else if(page==Section::MenuSettings)draw_menu_settings(c,selected);
+        else if(page==Section::Gameplay)draw_gameplay(c,selected,footer);
         else draw_display(c,selected,update,meter,available);
         hint=choose?menu_locale::format(L"Enter / A opens {}. Esc / B goes back.",
                                         menu_locale::text(section_names[int(pending_section)])):
@@ -503,7 +549,8 @@ static bool draw(const RetroSettings& settings,int selected,GLuint target,int w,
                                     settings.scanlines,settings.mask,settings.glow,settings.dither,settings.edge_softness,settings.ps1_raster,retro_panel::active_profile,retro_panel::dirty,settings.phosphors,display_settings.fps,display_settings.atlas,display_settings.wide,display_settings.field_sides,retro_panel::custom_exists,retro_panel::custom_base,settings.tv_screen,settings.phosphor_strength,settings.phosphor_sharpness,display_settings.fps_counter,update,
                                     settings.motion_blur,w,h,settings.auto_lines,int(page),settings.tv_enabled,display_settings.menu_scale,retro_panel::confirm_close,int(retro_panel::close_choice),retro_panel::choosing_section,int(retro_panel::pending_section),
                                     int(display_settings.menu_shortcut),int(display_settings.previous_filter_shortcut),int(display_settings.next_filter_shortcut),retro_panel::recording_shortcut,retro_panel::shortcut_target,int(retro_panel::shortcut_candidate),retro_panel::shortcut_progress,retro_panel::shortcut_too_many,retro_panel::shortcut_conflict,retro_panel::update_choice_open,retro_panel::close_update_now,retro_panel::update_close_failed,display_settings.fps_setting,
-                                    display_settings.engine_ready,display_settings.quick_rewards};
+                                    display_settings.engine_ready,display_settings.quick_rewards,display_settings.reuse_hand,
+                                    display_settings.quick_rematch,display_settings.card_target,display_settings.draw_100,display_settings.ap_multiplier};
     UpdateMeter meter=last_meter;
     unsigned update_revision=0;
 #ifdef GEO_NATIVE_CAPTURE

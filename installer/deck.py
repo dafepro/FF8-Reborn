@@ -16,6 +16,8 @@ import zipfile
 ENGINE = "b0097e4edd96fa2c32745b04328939eb8d182c2e89121d51405bc486b13f9108"
 AUDIO = "20179b6187e278f07b7373465d49d167a7e298f4bca40c1b28d70d8d984191d9"
 RELEASES = {
+    "d8d38a7d13e920dbf48290b0a7f343ac30c5cfe0e794c59c3184a7bcfb0acb86",  # Quick Triad 2a44a85
+    "380257a1b993e427547f3a7e3a1b443073a411e50aae92e927a26b2bbc77b910",  # Reborn v1.7.2-deck.1
     "0fbd52d949f398900e06492463c8a5171dee52ee1e0986db8283391da628f501",
     "d29e097088e438f595a06fe8dbef0bba8ad1e0b7f1c456fe8b09d3238970d0b9",
     "c0c5685449c3b25c9e75194023123e95b290e0bd9365e055cfb3230b4e7daf40",
@@ -216,7 +218,7 @@ def install_game(game, uninstall):
         apply(game, payload, version, uninstall)
     finally:
         os.close(fd)
-    return ("Original DLL restored in " if uninstall else "FF8 Reborn installed in ") + str(game)
+    return ("Original DLL restored in " if uninstall else "FF8 Reborn + Quick Triad installed in ") + str(game)
 
 
 def theme_environment(folder):
@@ -246,7 +248,7 @@ def theme_environment(folder):
 
 
 def dialog(*args):
-    cmd = ["zenity", "--title=FF8 Reborn", *args]
+    cmd = ["zenity", "--title=FF8 Reborn + Quick Triad", *args]
     # Let the system file picker keep its normal bookmarks, fonts and icons.
     if "--file-selection" in args:
         result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
@@ -277,7 +279,7 @@ def graphical_install(games):
         game = Path(folder)
 
     installed = (game / "FF8_geometry.installed").is_file() or (game / "libvgmstream_orig.dll").is_file()
-    heading = '<span size="x-large" foreground="#a2f5ff">FF8 Reborn</span>'
+    heading = '<span size="x-large" foreground="#a2f5ff">FF8 Reborn + Quick Triad</span>'
     path = escape("\n".join(textwrap.wrap(str(game), width=50, break_on_hyphens=False,
                                          replace_whitespace=False, drop_whitespace=False)))
     if installed:
@@ -291,17 +293,18 @@ def graphical_install(games):
     else:
         if dialog("--question", "--width=600", "--ok-label=Install", "--cancel-label=Cancel",
                   "--text", heading + "\nFinal Fantasy VIII Remastered\n\n" + path +
-                  "\n\nConfigure the mod in game with F8 or Select + Start.") is None:
+                  "\n\nIn game, press Select + Start or F8, then choose Gameplay.") is None:
             return
         uninstall = False
     install_game(game, uninstall)
     message = ("Original game files restored." if uninstall else
-               "Installation complete.\n\nReturn to Gaming Mode and launch the game from Steam.")
+               "Installation complete.\n\nReturn to Gaming Mode and launch the game from Steam."
+               "\nPress Select + Start or F8, then choose Gameplay.")
     dialog("--info", "--width=600", "--text", heading + "\n\n" + message + "\n\n" + path)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Install FF8 Reborn in your Steam library.")
+    parser = argparse.ArgumentParser(description="Install FF8 Reborn + Quick Triad in your Steam library.")
     parser.add_argument("--library", type=Path, help="Steam library folder containing steamapps")
     parser.add_argument("--uninstall", action="store_true", help="restore the original audio DLL")
     parser.add_argument("--gui", action="store_true", help="open the graphical installer")

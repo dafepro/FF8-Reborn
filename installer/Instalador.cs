@@ -11,8 +11,8 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("FF8 Reborn Installer")]
-[assembly: AssemblyProduct("FF8 Reborn")]
+[assembly: AssemblyTitle("FF8 Reborn + Quick Triad Installer")]
+[assembly: AssemblyProduct("FF8 Reborn + Quick Triad")]
 [assembly: AssemblyVersion("1.7.1.0")]
 
 internal static class Juego {
@@ -53,6 +53,8 @@ internal static class Juego {
     const string RebornEnglish = "42ED54AD00B57263C9108B2B42EC7E7E36CB67C470903A8AB487C068E76A035F";
     static bool EsAnterior(string firma) {
         switch(firma) {
+            case "8FEBAF8D6AC168CB0EA9D58A9851848D04EE8E8E0C18C2975464AC35751DD84A": // Quick Triad 2a44a85
+            case "A984CC370C3DCE5A55C00185D7B9EC3ED02A8440A57399DD81A4F9CEBD2EC165": // Reborn v1.7.1
             case "E6414B30F436CC1A3DD5708E6BF47060CABF9F1324FFFC3CE4605422635420E3": // v1.7.0
             case "7434DE02F179A40927AFC4A7A9EA6001C86A5BC4FF23A6D4A815F716AC293616": // v1.6.2
             case "FB2051176C5CBAD450AC9A661F5A43B68F4FE8AF8F4A80C246DE379B21B428AE": // v1.6.1
@@ -329,7 +331,7 @@ internal sealed class Ventana : Form {
     }
     public Ventana(string ruta) : this(ruta,Juego.DetectarGog()) {}
     internal Ventana(string ruta,string gog) {
-        Text="FF8 Reborn · Installer";
+        Text="FF8 Reborn + Quick Triad · Installer";
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         Font=new Font("Segoe UI",10);ClientSize=new Size(820,420);
         DoubleBuffered=true;BackColor=ClassicUI.Black;ForeColor=ClassicUI.Ink;
@@ -361,8 +363,8 @@ internal sealed class Ventana : Form {
         };
         carpeta.Validated+=delegate{RevisarCarpeta();};
         carpeta.TextChanged+=delegate{if(Directory.Exists(carpeta.Text.Trim()))RevisarCarpeta();};
-        Rotulo("In-game settings",292,243,485,29,27,ClassicUI.Ice);
-        var instructions=(MenuLabel)Rotulo("Press F8 on the keyboard or Select + Start on the controller.",292,274,492,43,21,ClassicUI.Ink);
+        Rotulo("Quick Triad settings",292,243,485,29,27,ClassicUI.Ice);
+        var instructions=(MenuLabel)Rotulo("Press F8 or Select + Start, then choose Gameplay.",292,274,492,43,21,ClassicUI.Ink);
         instructions.Wrap=true;
         Boton(instalar,"Install",292,161,242);instalar.TabIndex=3;
         instalar.Click+=delegate{
@@ -401,7 +403,7 @@ internal sealed class Ventana : Form {
             }
             ActualizarAcciones(Juego.VersionActual(ruta));
             ultimaCarpeta=ruta;
-            estado.Text=actual?"FF8 Reborn is installed.":"Close the game and its launcher before installing.";
+            estado.Text=actual?"FF8 Reborn + Quick Triad is installed.":"Close the game and its launcher before installing.";
         } catch(Exception e){ActualizarAcciones(false);estado.Text=e.Message;}
     }
     void Cambiar(bool quiereInstalar) {

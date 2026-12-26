@@ -1,9 +1,9 @@
 # FF8 Reborn
 
 > [!IMPORTANT]
-> **Quick Triad fork** · Win a Triple Triad match and choose your prizes as usual. This branch collects the cards you won together, skipping each incoming animation and receipt. The game's 3× speed setting stays independent. Toggle **F8 → Menu settings → Quick card rewards** (on by default).
+> **Quick Triad fork** · Open **F8 → Gameplay** for grouped Triple Triad rewards, last hand reuse (**F6**), one queued rematch (**F7**), a Card Mod tracker, Draw to 100 and adjustable GF AP. All six start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> [Build and test this branch](docs/QUICK-TRIAD.md) for the Steam EFIGS engine. The download links and in-game updates below are upstream builds and do not include Quick Triad.
+> [Installation, controls and build instructions](docs/QUICK-TRIAD.md) for FFVIII Remastered on Steam with the EFIGS engine. Keep your fork installer. The downloads below and the in-game renderer update install standard Reborn and replace Quick Triad.
 
 **[Download for Windows](https://github.com/Faga250885/FF8-Reborn/releases/latest/download/FF8-Reborn-Setup.exe)** · **[Download for Steam Deck](https://github.com/Faga250885/FF8-Reborn/releases/download/v1.7.2-deck.1/FF8-Reborn-Deck-Setup)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 

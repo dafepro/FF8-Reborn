@@ -6,9 +6,11 @@ static bool open=false,dirty=false,failed=false;
 enum class CloseChoice { Save, Discard, KeepEditing };
 static bool confirm_close=false;
 static CloseChoice close_choice=CloseChoice::KeepEditing;
-enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, QuickRewards, RowCount };
-enum class Section { Display, ScreenFilter, MenuSettings };
-static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings};
+enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds,
+           QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
+enum class Section { Display, ScreenFilter, MenuSettings, Gameplay };
+static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings,Section::Gameplay};
+static int section_count(){return int(std::size(sections))-(display_settings.engine_ready?0:1);}
 static Section page=Section::Display;
 static bool choosing_section=false;
 static Section pending_section=Section::Display;
@@ -19,6 +21,27 @@ static RetroSettings* current=nullptr;
 static std::wstring ini;
 static bool claimed[256]={};
 static std::atomic<bool> capture_pad{false};
+
+// Only consume these extra bindings in Triple Triad. Clear pending presses
+// on focus changes, opening F8, and leaving the minigame.
+namespace card_keys {
+constexpr unsigned hand=XINPUT_GAMEPAD_X,rematch=XINPUT_GAMEPAD_Y;
+static std::atomic<unsigned> allowed{0};
+static unsigned pending=0;
+static void context(bool playing){
+    const auto& s=display_settings;
+    const unsigned mask=playing&&!open&&enabled&&s.engine_ready?
+        (s.reuse_hand?hand:0)|(s.quick_rematch?rematch:0):0;
+    allowed=mask;
+    pending&=mask;
+}
+static bool take(unsigned action){
+    const bool pressed=(pending&allowed.load()&action)!=0;
+    pending&=~action;
+    return pressed&&!open&&attached&&GetForegroundWindow()==GetAncestor(attached,GA_ROOT);
+}
+static unsigned key(UINT vk){return vk==VK_F6?hand:vk==VK_F7?rematch:0;}
+}
 
 static bool is_open(){return open;}
 static bool save_failed(){return failed;}
@@ -67,7 +90,7 @@ static constexpr RetroSettings profiles[]={
 };
 static constexpr int profile_count=sizeof(profiles)/sizeof(profiles[0]);
 static bool editable(const RetroSettings& s,int id) {
-    if(id==QuickRewards)return display_settings.engine_ready;
+    if(id>=QuickRewards)return display_settings.engine_ready&&(id!=TargetCard||card_recipes::valid(display_settings.card_target));
     if(id>=TVScreen&&id<=PhosphorSharpness)return s.tv_active();
     if(id==TVSimulation||(id>=Lines&&id<=MotionBlur)){
         if(!s.filter_enabled())return false;
@@ -90,8 +113,9 @@ static int preset(const RetroSettings& s) {
 }
 static constexpr Row display_order[]={Aspect,FPS,Map,Sides,Counter,Textures,Backgrounds,ReportBug,ModUpdate,InstalledVersion};
 static constexpr Row filter_order[]={Profile,Lines,Pixels,Edges,Dither,MotionBlur,Scan,Mask,Glow,TVSimulation,TVScreen,PhosphorStrength,PhosphorSharpness,Restore,SaveCustom};
-static constexpr Row menu_order[]={MenuSize,MenuShortcut,PreviousFilterShortcut,NextFilterShortcut,QuickRewards};
-static_assert(std::size(display_order)+std::size(filter_order)+std::size(menu_order)==RowCount,"every available setting must be reachable");
+static constexpr Row menu_order[]={MenuSize,MenuShortcut,PreviousFilterShortcut,NextFilterShortcut};
+static constexpr Row gameplay_order[]={QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp};
+static_assert(std::size(display_order)+std::size(filter_order)+std::size(menu_order)+std::size(gameplay_order)==RowCount,"every available setting must be reachable");
 struct RowOrder {
     const Row* rows;
     int count;
@@ -101,6 +125,7 @@ struct RowOrder {
 static constexpr RowOrder order_for(Section view){
     if(view==Section::Display)return {display_order,int(std::size(display_order))};
     if(view==Section::ScreenFilter)return {filter_order,int(std::size(filter_order))};
+    if(view==Section::Gameplay)return {gameplay_order,int(std::size(gameplay_order))};
     return {menu_order,int(std::size(menu_order))};
 }
 static constexpr int custom=profile_count;
@@ -169,7 +194,7 @@ static void focus_section(Section next){
 }
 static void change_section(int step){
     if(confirm_close||update_choice_open)return;
-    constexpr int count=int(std::size(sections));
+    const int count=section_count();
     const auto from=choosing_section?pending_section:page;
     pending_section=sections[(int(from)+step+count)%count];
     choosing_section=true;
@@ -288,8 +313,10 @@ static bool save_file(const wchar_t* path,const RetroSettings& value,int selecte
     if(ok&&exists)ok=CopyFileW(path,temp,FALSE)!=FALSE;
     if(display_row==MenuSize){
         if(ok)ok=number(temp,L"Menu",L"ScalePercent",display_value);
-    }else if(display_row==QuickRewards){
-        if(ok)ok=number(temp,L"TripleTriad",L"QuickRewards",display_value);
+    }else if(display_row>=QuickRewards&&display_row<RowCount){
+        static constexpr const wchar_t* keys[]={L"QuickRewards",L"ReuseHand",L"QuickRematch",L"CardTarget",L"CardTarget",L"Draw100",L"GFAP"};
+        static_assert(std::size(keys)==RowCount-QuickRewards);
+        if(ok)ok=number(temp,display_row>=Draw100?L"Battle":L"TripleTriad",keys[display_row-QuickRewards],display_value);
     }else if(display_row>=MenuShortcut&&display_row<=NextFilterShortcut){
         if(ok)ok=number(temp,L"Menu",shortcuts[display_row-MenuShortcut].key,display_value);
     }else if(display_row==Textures||display_row==Backgrounds){
@@ -386,6 +413,7 @@ static void handle_close_choice(UINT key,const wchar_t* path,RetroSettings& s){
 }
 static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
     if(key==VK_F8&&!open){
+        card_keys::context(false);
         quick_notice.profile=-1;load_slots(path,s);focus_section(page);open=true;capture_pad=true;return;
     }
     if(!open)return;
@@ -442,12 +470,23 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
         if(persist(path,s,active_profile,-1,Backgrounds,value)){display_settings.hd_backgrounds=value!=0;hd_refresh.store(true);}
         return;
     }
-    if(row==QuickRewards){
-        const bool value=!display_settings.quick_rewards;
-        if(persist(path,s,active_profile,-1,QuickRewards,value))display_settings.quick_rewards=value;
+    const int step=key==VK_LEFT?-1:1;
+    if(row>=QuickRewards&&row<RowCount){
+        if(row==TargetLevel||row==TargetCard){
+            const int id=display_settings.card_target;
+            const int next=row==TargetLevel?card_recipes::change_level(id,step):card_recipes::change_card(id,step);
+            if(persist(path,s,active_profile,-1,row,next))display_settings.card_target=next;
+        }else if(row==GfAp){
+            const int ap=display_settings.ap_multiplier;
+            const int next=step>0?(ap==4?1:ap*2):(ap==1?4:ap/2);
+            if(persist(path,s,active_profile,-1,row,next))display_settings.ap_multiplier=next;
+        }else{
+            bool& option=row==QuickRewards?display_settings.quick_rewards:row==ReuseHand?display_settings.reuse_hand:
+                         row==QuickRematch?display_settings.quick_rematch:display_settings.draw_100;
+            if(persist(path,s,active_profile,-1,row,!option))option=!option;
+        }
         return;
     }
-    const int step=key==VK_LEFT?-1:1;
     if(row==MenuSize){
         const int size=activate?100:std::clamp(display_settings.menu_scale+step*DisplaySettings::menu_scale_step,
                                                 DisplaySettings::min_menu_scale,DisplaySettings::max_menu_scale);
@@ -546,15 +585,21 @@ static bool focused(HWND window){
 }
 static LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR) {
     if(msg==WM_NCDESTROY){
+        card_keys::context(false);
         if(current && dirty)*current=slots[active_profile];close_menu();
         RemoveWindowSubclass(window,window_proc,id);
         attached=nullptr;current=nullptr;
         std::fill_n(claimed,256,false);
     }else if(msg==WM_KILLFOCUS){
+        card_keys::context(false);
         std::fill_n(claimed,256,false);
         
     }else if(wp<256 && (msg==WM_KEYUP || msg==WM_SYSKEYUP) && claimed[wp]){
         claimed[wp]=false;
+        return 0;
+    }else if(msg==WM_KEYDOWN&&wp<256&&!open&&(card_keys::key(UINT(wp))&card_keys::allowed.load())&&focused(window)){
+        if(!(lp&(LPARAM(1)<<30)))card_keys::pending|=card_keys::key(UINT(wp));
+        claimed[wp]=true;
         return 0;
     }else if(msg==WM_KEYDOWN && wp<256 && current && (focused(window)||accessibility_test) && panel_key((UINT)wp)){
         // A test run (FF8_geometry_test_input.enabled) drives the panel behind other windows.

@@ -455,6 +455,10 @@ static void __cdecl world_limiter(void* cpu){
 }
 #include "engine_battle.h"
 #include "quick_rewards.h"
+#include "last_hand.h"
+#include "quick_rematch.h"
+#include "card_tracker.h"
+#include "battle_qol.h"
 // While the swirl is paced here, the game's own waits are skipped.
 static bool swirl_now(){return battle_stage>=2&&encounter::stepped_at>0&&now()-encounter::stepped_at<.2;}
 static constexpr int card_game_mode=8;
@@ -463,6 +467,7 @@ static void __cdecl battle_limiter(void* cpu){
     // Triple Triad runs on this loop too, 15 times per second. It keeps the game's own limiter:
     // the presentation path fills its in-between frames during that wait.
     if(game_mode()==card_game_mode){
+        last_hand::request(retro_panel::card_keys::take(retro_panel::card_keys::hand));
         if(enabled&&display_settings.engine_ready&&display_settings.quick_rewards){
             auto* trade=static_cast<BYTE*>(native_pose::writable_guest(quick_rewards::base,quick_rewards::size));
             if(quick_rewards::collect(trade)&&stats)log("Triple Triad: grouped incoming card animations\n");
@@ -488,6 +493,7 @@ static void __cdecl world_clock(void* cpu){if(world_stage){guest_return(cpu);ret
 template<int N> static void __cdecl battle_clock(void* cpu){if(battle_stage==1){guest_return(cpu);return;}battle_clock_original[N](cpu);}
 static bool install(){
     const Site sites[]={
+        last_hand::site,quick_rematch::site,battle_qol::draw_site,battle_qol::ap_site,
         {0x289e99,0x863820,entities,&entities_original},
         {0x28a44f,0x290770,player,&player_original},
         {0x2713cd,0x271960,second_clock,&clock_original},

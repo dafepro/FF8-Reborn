@@ -1,0 +1,30 @@
+param(
+    [Parameter(Mandatory=$true)][string]$GlewInclude,
+    [string]$Zig='zig',
+    [ValidateSet('windows','deck','both')][string]$Platform='both'
+)
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$include=(Resolve-Path -LiteralPath $GlewInclude).Path
+$compiler=(Get-Command $Zig -CommandType Application).Source
+$libs='-lopengl32','-lgdi32','-luser32','-lcomctl32','-lshell32','-lwinhttp','-ladvapi32'
+$cases='quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
+       'battle_qol','card_transition','frame_rate_settings','controller_shortcuts','filter_panel_resize','motion_settings'
+# Reborn uses a single settings mutex, so run the two suites sequentially.
+foreach($target in 'windows','deck'){
+    if($Platform -ne 'both' -and $Platform -ne $target){continue}
+    $options=@('-DGEO_DIRECT_RENDERER')
+    if($target -eq 'deck'){$options=@('-DGEO_STEAM_DECK','-march=znver2','-ffp-contract=off')}
+    $folder=New-Item -ItemType Directory -Force -Path (Join-Path $root "dist/quick-tests/$target")
+    Push-Location -LiteralPath $folder.FullName
+    try{
+        foreach($test in $cases){
+            $source=Join-Path $PSScriptRoot "$test.cpp"
+            Write-Output "Testing $test ($target)"
+            & $compiler c++ -target x86-windows-gnu -std=c++17 -O2 -UNDEBUG -DGEO_NATIVE_CAPTURE -Wno-c23-extensions @options "-I$include" $source -o "$test.exe" @libs
+            if($LASTEXITCODE){throw "$test build failed on $target"}
+            & "./$test.exe"
+            if($LASTEXITCODE){throw "$test failed on $target"}
+        }
+    }finally{Pop-Location}
+}
