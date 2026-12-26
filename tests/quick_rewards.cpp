@@ -16,7 +16,7 @@ using BYTE=unsigned char;
 // the entire page, including the surrounding bytes and the player's hand.
 using Page=std::array<BYTE,4096>;
 constexpr uint32_t page=0x1dcd000;
-constexpr unsigned active=0x768,controllers=0x78c,result=0x7b4,queue=0x7c0,player=0x7d0;
+constexpr unsigned active=0x6f0,controllers=0x78c,result=0x7b4,queue=0x7c0,player=0x7d0;
 constexpr unsigned seen=0x7bc,cards=0x7d8,driver=0xa18,transfer=0xa54;
 static_assert(page+active==quick_rewards::base && active+quick_rewards::size<=4096);
 
@@ -98,6 +98,9 @@ static void invalid(unsigned side){
     reject(trade(side,0,0),"no incoming cards");
     // The second card is the first prize. The last card is the other prize.
     const Page valid=trade(side,0b10010,0);
+    Page stale=valid;
+    put(stale,0x768,page+queue);put(stale,active,0x1dcdc50);
+    reject(stale,"legacy queue was mistaken for a live trade");
     const unsigned first=slot(side^1,1),last=slot(side^1,4);
     auto bad=[&](unsigned at,unsigned value,const char* reason){
         Page data=valid;

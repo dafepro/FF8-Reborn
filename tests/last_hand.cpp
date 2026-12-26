@@ -42,15 +42,16 @@ static bool fetch(uint32_t at,void* out,size_t n){
 
 static constexpr last_hand::Hand hand={0,77,76,0,109};
 static void put(BYTE* at,uint32_t value){memcpy(at,&value,4);}
-static BYTE *table=pages[0].data()+0x768,*task=pages[1].data()+0xd0,*queue=pages[1].data()+0x2b0,
+static BYTE *table=pages[0].data()+0x6f0,*task=pages[1].data()+0xd0,*queue=pages[1].data()+0x2b0,
+            *controllers=pages[0].data()+0x78c,*rules=pages[0].data()+0x794,*hands=pages[0].data()+0x76c,
             *count=pages[1].data()+0x2cc,*buttons=pages[2].data()+0x688,*stock=pages[3].data()+0xf38;
 static BYTE* picks;
 static void prepare(unsigned side){
     pages={};
-    put(table,0x1dce0e8);put(table+0x2c,0x87);
-    table[0x24+side]=2;table[0x24+(side^1)]=3;
-    std::fill_n(table+4,10,255);
-    picks=table+4+side*5;
+    put(table,0x1dce0e8);put(rules,0x87);
+    controllers[side]=2;controllers[side^1]=3;
+    std::fill_n(hands,10,255);
+    picks=hands+side*5;
     put(task,1);put(task+8,0x537380);
     task[16]=task[17]=1;task[18]=BYTE(side);
     for(int i=0;i<3;++i)put(queue+4*i,0x1dce0d0);
@@ -150,12 +151,14 @@ int main(){
     for(bool* flag:{&enabled,&display_settings.engine_ready,&display_settings.reuse_hand}){
         show();*flag=false;tick(0x40);*flag=true;assert(!picker::menu_open());
     }
-    for(unsigned address:{0x1dcd768,0x1dce0d0,0x1dee688,0x1cfef38}){
+    for(unsigned address:{0x1dcd6f0,0x1dce0d0,0x1dee688,0x1cfef38}){
         start();missing=address;tick(0x40);missing=0;assert(!picker::menu_open());
     }
     show();missing=0x1dce434;tick(0x40,-1,true);missing=0;tick(0x40);
-    start();table[0x2c]|=8;tick(0x40);assert(!picker::menu_open());
-    for(BYTE* p:{table,table+0x24,table+0x25,queue,queue+12,task,task+4,task+8,
+    start();*rules|=8;tick(0x40);assert(!picker::menu_open());
+    start();put(pages[0].data()+0x768,0x1dce0e8);put(table,0x1dcdc50);tick(0x40);
+    assert(!picker::menu_open());
+    for(BYTE* p:{table,controllers,controllers+1,queue,queue+12,task,task+4,task+8,
                  task+16,task+17,task+18,picks+4}){
         start();*p^=1;tick(0x40);assert(!picker::menu_open());
     }

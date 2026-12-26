@@ -11,7 +11,7 @@ static int held(const BYTE* stock,int id){
 static Progress inspect(const BYTE* state,const BYTE* stock,int target,int& incoming){
     using namespace quick_rewards;
     using quick_rewards::base;
-    if(!card_recipes::valid(target)||word(state)!=list||word(state+(list-base))!=pool||
+    if(!card_recipes::valid(target)||!active_trade(state)||
        state[0x1dcd7b4-base]!=0)return {};
     const auto* driver=state+(pool-base);
     if(!(driver[0]&1)||word(driver+8)!=0x535320||driver[12]>2)return {};

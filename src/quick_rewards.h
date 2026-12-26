@@ -5,7 +5,9 @@
 // This is temporary presentation state. The game's award pass reads the card
 // IDs and owners later, after any outgoing animations have finished.
 namespace quick_rewards {
-constexpr uint32_t base=0x1dcd768;
+// Remastered's per-frame scheduler and its UI read the active queue here.
+// The older self-contained loop uses a different word at 0x1dcd768.
+constexpr uint32_t base=0x1dcd6f0;
 constexpr uint32_t list=0x1dcd7c0, cards=0x1dcd7d8, pool=0x1dcda18;
 constexpr unsigned acknowledged=0x1dcd7bc-base;
 constexpr unsigned task_size=0x14, capacity=4, card_size=0x20, hand=5;
@@ -18,13 +20,17 @@ static uint32_t word(const BYTE* p){
     return value;
 }
 
+static bool active_trade(const BYTE* state){
+    return state&&word(state)==list&&word(state+(list-base))==pool;
+}
+
 static bool collect(BYTE* state){
-    if(!state||word(state)!=list)return false;
+    if(!active_trade(state))return false;
     const auto* queue=state+(list-base);
     // Confirm the active trade list, its layout and the live task chain.
     // A result byte alone can still contain the previous game's win.
     constexpr uint32_t last=pool+(capacity-1)*task_size;
-    if(word(queue)!=pool||word(queue+4)!=last||word(queue+8)!=pool||
+    if(word(queue+4)!=last||word(queue+8)!=pool||
        word(queue+12)!=(task_size|(capacity<<16)))return false;
     const auto* driver=state+(pool-base);
     auto* transfer=state+(last-base);

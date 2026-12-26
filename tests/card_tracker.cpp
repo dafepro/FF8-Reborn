@@ -21,7 +21,7 @@ int main(){
             std::array<BYTE,4096> page{};
             std::array<BYTE,115> stock{};
             auto put=[&](int at,uint32_t v){memcpy(&page[at],&v,4);};
-            put(0x768,0x1dcd7c0);put(0x7c0,0x1dcda18);put(0xa20,0x535320);
+            put(0x6f0,0x1dcd7c0);put(0x7c0,0x1dcda18);put(0xa20,0x535320);
             put(0x7d0,side);page[0x78c+side]=2;page[0x78c+(side^1)]=3;
             page[0xa18]=1;page[0xa24]=1;
             for(int i=0;i<5;++i){
@@ -33,11 +33,13 @@ int main(){
             if(id<77)stock[id]=128+5;
             else{stock[id]=240;stock[110+(id-77)/8]=BYTE(1<<((id-77)%8));}
             int pending=-1;
-            const auto inspect=[&]{return ct::inspect(page.data()+0x768,stock.data(),id,pending);};
+            const auto inspect=[&]{return ct::inspect(page.data()+0x6f0,stock.data(),id,pending);};
             const auto before=page;
             const auto guide=inspect();
             assert(guide.target==id&&guide.owned==(id<77?7:1)&&guide.slots==unsigned(mask));
             assert(pending==-1&&page==before);
+            put(0x768,0x1dcd7c0);put(0x6f0,0x1dcdc50);assert(inspect().target==-1);
+            page=before;
             page[0x7b4]=1;assert(inspect().target==-1);
             page[0x7b4]=0;page[0xa18]=0;assert(inspect().target==-1);
             page[0xa18]=1;page[0xa24]=3;assert(inspect().target==-1);

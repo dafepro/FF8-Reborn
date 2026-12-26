@@ -4,7 +4,8 @@
 // at a time. The player still gets the normal confirmation and can edit.
 namespace last_hand {
 using Hand=std::array<BYTE,5>;
-constexpr uint32_t table=0x1dcd768, setup=0x1dce0e8, picker=0x1dce0d0;
+constexpr uint32_t table=0x1dcd6f0, setup=0x1dce0e8, picker=0x1dce0d0;
+constexpr uint32_t hands=0x1dcd76c, controllers=0x1dcd78c, rules=0x1dcd794;
 constexpr uint32_t queue=0x1dce2b0, count=0x1dce2cc, cursor=0x1dce434;
 constexpr uint32_t inventory=0x1cfef38, buttons=0x1dee688;
 static void (__cdecl *choose_original)(void*);
@@ -59,8 +60,9 @@ static bool choosing(const BYTE* game,const BYTE* task){
     const auto* list=task+(queue-picker);
     // Random and nonstandard controller modes never show this menu.
     // Sudden Death redeals bypass the manual selection task entirely.
-    return word(game)==setup&&!(word(game+0x2c)&0xe0000008u)&&
-        side<2&&game[0x24+side]==2&&game[0x24+(side^1)]==3&&
+    const auto* players=game+(controllers-table);
+    return word(game)==setup&&!(word(game+(rules-table))&0xe0000008u)&&
+        side<2&&players[side]==2&&players[side^1]==3&&
         word(list)==picker&&word(list+4)==picker&&word(list+8)==picker&&word(list+12)==0x10014&&
         (task[0]&1)&&word(task+4)==0&&word(task+8)==0x537380;
 }
@@ -114,14 +116,14 @@ static bool pick(void* cpu,const BYTE* picks,unsigned selected,BYTE* input){
 }
 
 static void __cdecl choose(void* cpu){
-    BYTE game[0x30],task[count-picker+4];
+    BYTE game[rules-table+4],task[count-picker+4];
     if(!enabled||!display_settings.engine_ready||!display_settings.reuse_hand||game_mode()!=8||
        !native_pose::fetch(table,game,sizeof(game))||!native_pose::fetch(picker,task,sizeof(task))||
        !choosing(game,task)){
         reset_picker();choose_original(cpu);return;
     }
     const unsigned selected=word(task+(count-picker));
-    const auto* picks=game+4+task[18]*5;
+    const auto* picks=game+(hands-table)+task[18]*5;
     if(task[16]==0)reset_picker();
     else if(task[16]==3&&selected==5){
         // Stage 2 is a question. Stage 3 means the player accepted the hand.
