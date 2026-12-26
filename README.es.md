@@ -1,7 +1,9 @@
 # FF8 Reborn
 
 > [!IMPORTANT]
-> **Versión Quick Triad** · Abre **F8 → Juego** para recibir juntas las cartas ganadas, repetir la mano (**F6**), pedir la revancha (**F7**), seguir una carta, extraer hasta 100 unidades de magia y ajustar los PH de los GF. Las seis funciones se activan de inicio, con Elnoyle como objetivo y los PH al doble. La velocidad 3× del juego es independiente.
+> **Versión Quick Triad** · Tras confirmar tu primera mano, si aún tienes las cinco cartas, Triple Triad abre **Elegir mano** con **Memoria** marcada. Confirma para repetirla o elige **Manual** con los controles del juego.
+>
+> En **F8 → Juego** también puedes recibir juntas las cartas ganadas, pedir la revancha (**F7**), seguir una carta, extraer hasta 100 unidades de magia y ajustar los PH de los GF. Las seis funciones se activan de inicio, con Elnoyle como objetivo y los PH al doble. La velocidad 3× del juego es independiente.
 >
 > [Instalación, controles y compilación](docs/QUICK-TRIAD.md) para el motor EFIGS de Steam. Guarda el instalador de esta rama. Tanto las descargas de abajo como la actualización de Reborn desde el juego sustituyen Quick Triad por la versión original del mod.
 

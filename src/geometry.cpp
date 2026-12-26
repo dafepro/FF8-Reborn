@@ -3389,9 +3389,18 @@ static void track_display_refresh(HDC handle,double time){
         log(entry);
     }
 }
+#ifdef GEO_NATIVE_CAPTURE
+namespace hand_menu {static bool visible();static void draw(int w,int h);}
+#endif
 static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nullptr,bool outer_restores=false){
     if(drawn_notice)*drawn_notice=0;
     const bool panel=retro_panel::is_open();
+#ifdef GEO_NATIVE_CAPTURE
+    const bool picker=!panel&&hand_menu::visible();
+#else
+    constexpr bool picker=false;
+#endif
+    const bool menu=panel||picker;
     const int counter=display_settings.fps_counter;
     unsigned offered=0;
 #ifdef GEO_NATIVE_CAPTURE
@@ -3407,7 +3416,7 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
     auto& quick=retro_panel::quick_notice;
     const float quick_alpha=!panel&&quick.profile>=0?quick.opacity(GetTickCount64()):0.f;
     const bool show_qol=!panel&&quick_alpha<=0&&qol_notice::visible();
-    if(!panel&&!counter&&!blur&&notice_alpha<=0&&quick_alpha<=0&&!show_qol&&(!enabled||!display_settings.retro.active())&&!retro_display::valid_front)return false;
+    if(!menu&&!counter&&!blur&&notice_alpha<=0&&quick_alpha<=0&&!show_qol&&(!enabled||!display_settings.retro.active())&&!retro_display::valid_front)return false;
     RECT rect{};
     if(!GetClientRect(WindowFromDC(handle),&rect)){retro_display::valid_front=false;history.previous_time=0;return false;}
     w=rect.right;h=rect.bottom;
@@ -3427,9 +3436,9 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
     const int occupied=notice.h?h-notice.y:counter_h;
     const auto feedback=quick_alpha>0?filter_notice::place(w,h,occupied,quick.profile):
                         show_qol?qol_notice::place(w,h,occupied):update_notice::Placement{};
-    const int overlay_w=panel?w:std::max({fps_counter::tile_w*scale,notice.x+notice.w,feedback.x+feedback.w});
-    const int overlay_h=panel?h:feedback.h?h-feedback.y:occupied;
-    if(!retro_display::begin_window(filter,handle,w,h,panel||scale||notice.h||feedback.h,overlay_w,overlay_h,outer_restores))return false;
+    const int overlay_w=menu?w:std::max({fps_counter::tile_w*scale,notice.x+notice.w,feedback.x+feedback.w});
+    const int overlay_h=menu?h:feedback.h?h-feedback.y:occupied;
+    if(!retro_display::begin_window(filter,handle,w,h,menu||scale||notice.h||feedback.h,overlay_w,overlay_h,outer_restores))return false;
     if(scale&&!retro_display::retiring_front)fps_counter::draw(w,h,scale);
     if(notice_alpha>0&&!retro_display::retiring_front&&update_notice::draw(0,notice,notice_alpha)&&drawn_notice)
         *drawn_notice=offered;
@@ -3437,6 +3446,9 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
         if(show_qol)qol_notice::draw(0,feedback);
         else filter_notice::draw(0,feedback,quick.profile,quick_alpha);
     }
+#ifdef GEO_NATIVE_CAPTURE
+    if(picker&&!retro_display::retiring_front)hand_menu::draw(w,h);
+#endif
     if(panel&&!retro_display::retiring_front)
         retro_panel_draw::draw(display_settings.retro,retro_panel::selected(),0,w,h,!enabled);
     return true;
@@ -3973,6 +3985,7 @@ static int game_mode(){
 }
 #ifdef GEO_NATIVE_CAPTURE
 #include "engine_rate.h"
+#include "hand_menu.h"
 // What a spell's own code draws (flames, sparks, rings of light) is laid out once per tick of the
 // battle, already in screen positions. The frames in between show each of those pieces part of the
 // way from where the tick before left it. The pieces come from the engine's own draw list
@@ -4620,6 +4633,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     if(!deck_renderer)initialize_capture_observers();
 #ifdef GEO_NATIVE_CAPTURE
     const int scene=game_mode();
+    engine_rate::last_hand::tick(scene);
     retro_panel::card_keys::context(scene==engine_rate::card_game_mode&&retro_panel::attached&&retro_panel::focused(retro_panel::attached));
     engine_rate::quick_rematch::tick(scene,retro_panel::card_keys::take(retro_panel::card_keys::rematch));
     engine_rate::card_tracker::tick(scene);
@@ -5446,6 +5460,10 @@ static void forget_deleted_context(){
     update_notice::tile={};
     filter_notice::tile={};
     qol_notice::tile={};
+#ifdef GEO_NATIVE_CAPTURE
+    hand_menu::tile={};
+    engine_rate::last_hand::reset_picker();
+#endif
     fps_counter::forget();
     atlas_detail_texture=0;atlas_allocation_attempted=false;native_atlas_view=unread_atlas_view;deck_draw_mode=unknown_draw_mode;deck_world={};world_state::state={};world_state::tracking=false;
     retro_display::forget();

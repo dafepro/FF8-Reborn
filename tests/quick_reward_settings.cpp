@@ -73,12 +73,14 @@ int main(){
     display_settings.load(path);
     assert(display_settings.ap_multiplier==1&&display_settings.card_target==-1);
     key(VK_F8);assert(!is_open());
-    assert(card_keys::key(VK_F6)==card_keys::hand&&card_keys::key(VK_F7)==card_keys::rematch);
-    for(unsigned action:{card_keys::hand,card_keys::rematch}){
+    assert(!card_keys::key(VK_F6)&&card_keys::key(VK_F7)==card_keys::rematch);
+    {
+        const unsigned action=card_keys::rematch;
         const unsigned chord=XINPUT_GAMEPAD_BACK|action;
         card_keys::context(false);
         assert(!card_chord(chord));
         card_keys::context(true);
+        assert(!card_chord(XINPUT_GAMEPAD_BACK|XINPUT_GAMEPAD_X));
         assert(card_chord(chord)==action);
         pad_input(pad,0,chord,3,path,s);
         assert(card_keys::pending==action);
@@ -104,6 +106,12 @@ int main(){
         assert(space>=4*24);
         const auto warning=ui::help(ModUpdate,s,update_available,false,L"");
         assert(warning.find(L"Quick Triad")!=std::wstring::npos);
+        for(auto key:{L"Memory",L"Manual",L"Choose hand",L"Last hand",L"Hand selection",L"Use your last hand.",L"Pick five cards."}){
+            const auto localized=menu_locale::text(key);
+            for(auto ch:std::wstring(localized))assert(ui::glyph(ch).code==ch);
+        }
+        for(auto name:{L"Memory",L"Manual"})assert(ui::text_width(menu_locale::text(name))<=87);
+        assert(ui::text_width(menu_locale::text(L"Choose hand"))<=103);
         for(auto option:gameplay_order){
             const auto help=ui::help(option,s,update_idle,false,L"");
             assert(!help.empty());

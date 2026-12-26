@@ -22,16 +22,15 @@ static std::wstring ini;
 static bool claimed[256]={};
 static std::atomic<bool> capture_pad{false};
 
-// Only consume these extra bindings in Triple Triad. Clear pending presses
+// Only consume the rematch binding in Triple Triad. Clear pending presses
 // on focus changes, opening F8, and leaving the minigame.
 namespace card_keys {
-constexpr unsigned hand=XINPUT_GAMEPAD_X,rematch=XINPUT_GAMEPAD_Y;
+constexpr unsigned rematch=XINPUT_GAMEPAD_Y;
 static std::atomic<unsigned> allowed{0};
 static unsigned pending=0;
 static void context(bool playing){
     const auto& s=display_settings;
-    const unsigned mask=playing&&!open&&enabled&&s.engine_ready?
-        (s.reuse_hand?hand:0)|(s.quick_rematch?rematch:0):0;
+    const unsigned mask=playing&&!open&&enabled&&s.engine_ready&&s.quick_rematch?rematch:0;
     allowed=mask;
     pending&=mask;
 }
@@ -40,7 +39,7 @@ static bool take(unsigned action){
     pending&=~action;
     return pressed&&!open&&attached&&GetForegroundWindow()==GetAncestor(attached,GA_ROOT);
 }
-static unsigned key(UINT vk){return vk==VK_F6?hand:vk==VK_F7?rematch:0;}
+static unsigned key(UINT vk){return vk==VK_F7?rematch:0;}
 }
 
 static bool is_open(){return open;}

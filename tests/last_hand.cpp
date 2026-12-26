@@ -63,69 +63,108 @@ static void __cdecl original(void* calls){
     ++*static_cast<unsigned*>(calls);
     observed=pages;
 }
-static void tick(bool pressed,int card=-1,bool warning=false){
-    const Pages before=pages;
-    Pages expected=pages;
+namespace picker=last_hand;
+static void tick(unsigned press=0,int card=-1,bool consume=false,unsigned repeat=0,bool warning=false){
+    buttons[0]=BYTE(press);buttons[1]=BYTE(press>>8);
+    buttons[8]=BYTE(repeat);buttons[9]=BYTE(repeat>>8);
+    buttons[16]=BYTE(press|repeat);buttons[17]=BYTE((press|repeat)>>8);
+    Pages after=pages;
+    if(consume){
+        auto* b=after[2].data()+0x688;
+        b[0]=b[1]=b[8]=b[9]=0;
+    }
+    Pages expected=after;
     if(card>=0){
         put(expected[1].data()+0x434,card);
         expected[2][0x688]=0x40;
     }
     unsigned calls=0;
     qol_notice::messages=0;
-    last_hand::request(pressed);
-    last_hand::site.hook(&calls);
-    assert(calls==1&&observed==expected&&pages==before);
+    picker::site.hook(&calls);
+    assert(calls==1&&observed==expected&&pages==after);
     assert(qol_notice::messages==unsigned(warning));
 }
-static void reuse(unsigned side){
-    last_hand::memory={};
-    prepare(side^1);
-    tick(true,-1,true);
-    std::copy(hand.begin(),hand.end(),picks);
-    put(count,5);
-    task[16]=2;tick(false);assert(!last_hand::memory.saved);
-    task[16]=3;tick(false);assert(last_hand::memory.saved&&last_hand::memory.hand==hand);
+static void start(unsigned side=0){
+    picker::tick(1);
     prepare(side);
+    picker::tick(8);
+}
+static void show(unsigned side=0){
+    start(side);
+    // Opening the menu swallows any button left over from the previous screen.
+    tick(0x40,-1,true,0x40);
+    assert(picker::menu_open()&&!picker::memory.manual&&!picker::memory.shown);
+    picker::memory.shown=true;
+    tick(0,-1,true,0x40);
+    assert(picker::menu_open()&&!picker::memory.manual);
+}
+static void reuse(unsigned side){
+    picker::memory={};
+    start(side^1);
+    tick(0x40);
+    assert(!picker::menu_open());
+    std::copy(hand.begin(),hand.end(),picks);put(count,5);
+    task[16]=2;tick();assert(!picker::memory.saved);
+    task[16]=3;tick();assert(picker::memory.saved&&picker::memory.hand==hand);
+    show(side);
     for(unsigned i=0;i<5;++i){
-        tick(i==0,hand[i]);
+        tick(i==0?(side?0x80:0x40):0,hand[i],true,0x40);
+        assert(!picker::menu_open());
         picks[i]=hand[i];put(count,i+1);
         if(hand[i]<77)--stock[hand[i]];else stock[hand[i]]=38;
     }
-    task[16]=2;tick(false);tick(true); // Always leave the confirmation to the player.
+    task[16]=2;tick();tick(0x10); // The game still owns final confirmation.
+    prepare(side);tick(0x40);
+    assert(!picker::menu_open()); // No second prompt when editing a hand.
 }
 int main(){
-    *last_hand::site.original=original;
+    *picker::site.original=original;
     reuse(0);reuse(1);
-    prepare(1);
+    for(unsigned direction:{0x1000,0x2000,0x4000,0x8000}){
+        show();
+        tick(direction,-1,true,direction);
+        assert(picker::menu_open()&&picker::memory.manual);
+        tick(0,-1,true,direction);
+        assert(picker::memory.manual); // No repeat toggles while held.
+        tick(0x40,-1,true,0x40);
+        assert(!picker::menu_open());
+        tick(0x40); // Native manual selection receives the next fresh press.
+    }
+    show();tick(0x10,-1,true,0x10);tick(0x40);
+    assert(!picker::menu_open());
+    show();tick(0x4000,-1,true);tick(0x1000,-1,true);
+    assert(!picker::memory.manual);
+    retro_panel::open=true;tick(0x40,-1,true);
+    assert(picker::menu_open());
+    retro_panel::open=false;tick(0x40,0,true);
+    start();for(int i=0;i<9;++i)tick();
+    assert(!picker::menu_open());tick(0x40); // Overlay unavailable.
     for(unsigned id:{0,76,77,109,110,114}){
-        --stock[id];tick(true,-1,true);++stock[id];
+        start();--stock[id];tick(0,-1,false,0,true);
+        assert(!picker::menu_open());tick(0x40);
     }
-    assert(!last_hand::available({77,77,0,0,76},0,stock));
-    assert(!last_hand::available({0,76,77,109,110},0,stock));
-    last_hand::request(true);tick(false); // Previous tick's key press has expired.
-    mode=1;tick(true);mode=8;
+    assert(!picker::available({77,77,0,0,76},0,stock));
+    assert(!picker::available({0,76,77,109,110},0,stock));
+    show();mode=1;tick(0x40);mode=8;
+    assert(!picker::menu_open());
     for(bool* flag:{&enabled,&display_settings.engine_ready,&display_settings.reuse_hand}){
-        *flag=false;tick(true);*flag=true;
+        show();*flag=false;tick(0x40);*flag=true;assert(!picker::menu_open());
     }
-    retro_panel::open=true;tick(true);retro_panel::open=false;
-    for(unsigned address:{0x1dcd768,0x1dce0d0,0x1dce434,0x1dee688,0x1cfef38}){
-        missing=address;tick(true);missing=0;
+    for(unsigned address:{0x1dcd768,0x1dce0d0,0x1dee688,0x1cfef38}){
+        start();missing=address;tick(0x40);missing=0;assert(!picker::menu_open());
     }
-    // Reject Random, non-manual tasks (including redeals), inactive
-    // stages, mismatched controllers and a stale selection.
-    table[0x2c]|=8;tick(true);table[0x2c]&=~8;
+    show();missing=0x1dce434;tick(0x40,-1,true);missing=0;tick(0x40);
+    start();table[0x2c]|=8;tick(0x40);assert(!picker::menu_open());
     for(BYTE* p:{table,table+0x24,table+0x25,queue,queue+12,task,task+4,task+8,
                  task+16,task+17,task+18,picks+4}){
-        *p^=1;tick(true);*p^=1;
+        start();*p^=1;tick(0x40);assert(!picker::menu_open());
     }
-    for(unsigned i:{0,1,8,9}){
-        prepare(0);tick(true,0);
-        put(count,1);picks[0]=0;
-        buttons[i]=1;tick(false);buttons[i]=0;
-        tick(false);tick(true,-1,true); // Manual input stopped the sequence.
+    for(unsigned key:{0x10,0x40,0x1000}){
+        show();tick(0x40,0,true);put(count,1);picks[0]=0;
+        tick(key);tick();assert(!picker::menu_open());
     }
-    prepare(0);tick(true,0);tick(false); // First card rejected by the game.
-    prepare(1);tick(true,0);put(count,1);picks[0]=15;tick(false);
-    prepare(0);tick(true,0);put(count,1);picks[0]=0;stock[109]=38;tick(false,-1,true);
-    std::puts("Triple Triad last hand passed.");
+    show();tick(0x40,0,true);tick(); // Native selection rejected.
+    show(1);tick(0x40,0,true);put(count,1);picks[0]=15;tick();
+    show();tick(0x40,0,true);put(count,1);picks[0]=0;stock[109]=38;tick(0,-1,false,0,true);
+    std::puts("Default Memory menu, manual selection, confirmation, interrupted hands and fallback passed.");
 }

@@ -467,7 +467,6 @@ static void __cdecl battle_limiter(void* cpu){
     // Triple Triad runs on this loop too, 15 times per second. It keeps the game's own limiter:
     // the presentation path fills its in-between frames during that wait.
     if(game_mode()==card_game_mode){
-        last_hand::request(retro_panel::card_keys::take(retro_panel::card_keys::hand));
         if(enabled&&display_settings.engine_ready&&display_settings.quick_rewards){
             auto* trade=static_cast<BYTE*>(native_pose::writable_guest(quick_rewards::base,quick_rewards::size));
             if(quick_rewards::collect(trade)&&stats)log("Triple Triad: grouped incoming card animations\n");

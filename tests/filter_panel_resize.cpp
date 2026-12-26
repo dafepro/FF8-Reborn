@@ -307,5 +307,33 @@ int main(){
     demand(qol_notice::tile.h==24,"status only");
     qol_notice::until=0;
     demand(!qol_notice::visible(),"expired notice");
+    namespace picker=engine_rate::last_hand;
+    picker::memory.hand={80,86,85,77,52};
+    picker::memory.saved=true;
+    picker::memory.phase=picker::Phase::menu;
+    display_settings.fps_counter=0;
+    display_settings.retro={};
+    int width=0,height=0;
+    retro_panel::open=true;
+    demand(begin_retro_frame(dc,width,height),"settings over hand selection");
+    demand(!picker::memory.shown,"hidden menu cannot accept a choice");
+    retro_display::end_window(false,false,width,height);
+    retro_panel::open=false;
+    for(bool manual:{false,true,false}){
+        picker::memory.manual=manual;
+        picker::memory.shown=false;
+        demand(begin_retro_frame(dc,width,height),"hand selection frame");
+        demand(picker::memory.shown&&hand_menu::tile.color,"hand menu presented");
+        const auto& tile=hand_menu::tile;
+        std::vector<BYTE> pixels(tile.w*tile.h*4);
+        pBindFramebuffer(GL_READ_FRAMEBUFFER,tile.fbo);glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glReadPixels(0,0,tile.w,tile.h,GL_BGRA,GL_UNSIGNED_BYTE,pixels.data());
+        ui::Canvas expected(tile.w,tile.h,tile.w);
+        hand_menu::paint(expected,picker::memory.hand,manual);
+        demand(!memcmp(pixels.data(),expected.pixels,pixels.size()),"stale hand or cursor");
+        retro_display::end_window(false,false,width,height);
+    }
+    picker::tick(1);
+    demand(!hand_menu::visible(),"hand menu dismissed on leaving Triple Triad");
     puts("Menu sections, gameplay notices, zoom, focus, unsaved changes, three shortcut recorders and update dialog: visual checks passed");
 }

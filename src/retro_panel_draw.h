@@ -292,7 +292,7 @@ static void draw_menu_settings(Canvas& c,int selected){
 }
 static void draw_gameplay(Canvas& c,int selected,int footer){
     using namespace retro_panel;
-    static constexpr const wchar_t* names[]={L"Quick card rewards",L"Reuse last hand",L"Quick rematch",
+    static constexpr const wchar_t* names[]={L"Quick card rewards",L"Hand selection",L"Quick rematch",
         L"Track card level",L"Target card",L"Draw to 100",L"GF ability points"};
     static_assert(std::size(names)==std::size(gameplay_order));
     const auto& s=display_settings;
@@ -304,7 +304,7 @@ static void draw_gameplay(Canvas& c,int selected,int footer){
         std::wstring value;
         switch(id){
         case QuickRewards:value=toggle(s.quick_rewards);break;
-        case ReuseHand:value=toggle(s.reuse_hand);break;
+        case ReuseHand:value=menu_locale::text(s.reuse_hand?L"Memory":L"Manual");break;
         case QuickRematch:value=toggle(s.quick_rematch);break;
         case TargetLevel:value=s.card_target<0?toggle(false):std::to_wstring(card_recipes::level(s.card_target));break;
         case TargetCard:value=card_recipes::valid(s.card_target)?card_recipes::recipes[s.card_target].card:L"-";break;
@@ -371,7 +371,7 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
     switch(selected){
         case MenuSize:return menu_locale::text(L"Adjust the menu size. Enter / A resets it to 100%.");
         case QuickRewards:return menu_locale::text(L"Collect all won cards at once after choosing prizes.");
-        case ReuseHand:return menu_locale::text(L"F6 or Select + X fills an empty hand. Confirm to play.");
+        case ReuseHand:return menu_locale::text(L"Offer your last hand first or always pick manually.");
         case QuickRematch:return menu_locale::text(L"F7 or Select + Y queues or cancels a rematch.");
         case TargetLevel:return menu_locale::text(L"Choose a card level or Off. Pick a card below.");
         case TargetCard:{
