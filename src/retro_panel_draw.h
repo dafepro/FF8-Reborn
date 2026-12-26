@@ -3,7 +3,7 @@
 namespace retro_panel_draw {
 #include "ffvi_menu_canvas.h"
 static Surface panel;
-static std::array<int,57> last_state{};
+static std::array<int,59> last_state{};
 static unsigned last_update_revision=0;
 static bool painted=false;
 constexpr int display_width=256,filter_width=256,side_width=126;
@@ -28,7 +28,7 @@ static int row_top(int id,bool restore_visible){
 constexpr int tuning_top=first_y+filter_row;
 static int footer_top(retro_panel::Section page,bool restore_visible){
     using namespace retro_panel;
-    if(page==Section::MenuSettings)return first_y+int(std::size(menu_order))*display_row+5;
+    if(page==Section::MenuSettings)return row_top(display_settings.engine_ready?QuickRewards:NextFilterShortcut,false)+display_row+5;
     return page==Section::Display?row_top(InstalledVersion,false)+display_row+5:
                                   row_top(SaveCustom,restore_visible)+filter_row+5;
 }
@@ -287,6 +287,9 @@ static void draw_menu_settings(Canvas& c,int selected){
     bind(MenuShortcut,display_settings.menu_shortcut);
     bind(PreviousFilterShortcut,display_settings.previous_filter_shortcut);
     bind(NextFilterShortcut,display_settings.next_filter_shortcut);
+    if(display_settings.engine_ready)
+        row_label(c,QuickRewards,selected,row_top(QuickRewards,false),display_row,menu_locale::text(L"Quick card rewards"),
+                  menu_locale::text(display_settings.quick_rewards?L"On":L"Off"),display_width-9);
 }
 static void draw_shortcut_capture(Canvas& c,int mw){
     using namespace retro_panel;
@@ -340,6 +343,7 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
     if(selected==InstalledVersion)return available.empty()?menu_locale::text(L"Version of FF8 Reborn currently installed."):menu_locale::format(L"Available version: {}",available);
     switch(selected){
         case MenuSize:return menu_locale::text(L"Adjust the menu size. Enter / A resets it to 100%.");
+        case QuickRewards:return menu_locale::text(L"Collect all won cards at once after choosing prizes.");
         case MenuShortcut:case PreviousFilterShortcut:case NextFilterShortcut:
             return menu_locale::text(L"Enter / A records a shortcut. Left restores its default.");
         case Aspect:return menu_locale::text(L"Set the game screen format.");
@@ -498,7 +502,8 @@ static bool draw(const RetroSettings& settings,int selected,GLuint target,int w,
     const decltype(last_state) state={int(textures.state)+16*int(display_settings.hd_backgrounds),textures.percent,int(textures.received_kib/104858),int(textures.total_kib/104858),display_settings.hd_textures,pw,ph,selected,bypass,failed,settings.mode,settings.lines,settings.pixelation,
                                     settings.scanlines,settings.mask,settings.glow,settings.dither,settings.edge_softness,settings.ps1_raster,retro_panel::active_profile,retro_panel::dirty,settings.phosphors,display_settings.fps,display_settings.atlas,display_settings.wide,display_settings.field_sides,retro_panel::custom_exists,retro_panel::custom_base,settings.tv_screen,settings.phosphor_strength,settings.phosphor_sharpness,display_settings.fps_counter,update,
                                     settings.motion_blur,w,h,settings.auto_lines,int(page),settings.tv_enabled,display_settings.menu_scale,retro_panel::confirm_close,int(retro_panel::close_choice),retro_panel::choosing_section,int(retro_panel::pending_section),
-                                    int(display_settings.menu_shortcut),int(display_settings.previous_filter_shortcut),int(display_settings.next_filter_shortcut),retro_panel::recording_shortcut,retro_panel::shortcut_target,int(retro_panel::shortcut_candidate),retro_panel::shortcut_progress,retro_panel::shortcut_too_many,retro_panel::shortcut_conflict,retro_panel::update_choice_open,retro_panel::close_update_now,retro_panel::update_close_failed,display_settings.fps_setting};
+                                    int(display_settings.menu_shortcut),int(display_settings.previous_filter_shortcut),int(display_settings.next_filter_shortcut),retro_panel::recording_shortcut,retro_panel::shortcut_target,int(retro_panel::shortcut_candidate),retro_panel::shortcut_progress,retro_panel::shortcut_too_many,retro_panel::shortcut_conflict,retro_panel::update_choice_open,retro_panel::close_update_now,retro_panel::update_close_failed,display_settings.fps_setting,
+                                    display_settings.engine_ready,display_settings.quick_rewards};
     UpdateMeter meter=last_meter;
     unsigned update_revision=0;
 #ifdef GEO_NATIVE_CAPTURE

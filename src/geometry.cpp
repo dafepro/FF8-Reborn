@@ -89,6 +89,7 @@ struct DisplaySettings {
     std::atomic<int> previous_filter_shortcut{controller_bindings::previous};
     std::atomic<int> next_filter_shortcut{controller_bindings::next};
     bool wide=true,atlas=true,field_sides=true;
+    bool quick_rewards=true;
     // The pack of sharper textures, where it is next to the game.
     bool hd_textures=true;
     // The sharp backgrounds of the fields, from the same pack, on a switch of their own.
@@ -121,6 +122,7 @@ void DisplaySettings::load(const wchar_t* path){
     wide=GetPrivateProfileIntW(L"Display",L"Wide",1,path)!=0;
     atlas=GetPrivateProfileIntW(L"Display",L"Atlas",1,path)!=0;
     field_sides=GetPrivateProfileIntW(L"Display",L"FieldSides",1,path)!=0;
+    quick_rewards=GetPrivateProfileIntW(L"TripleTriad",L"QuickRewards",1,path)==1;
     hd_textures=GetPrivateProfileIntW(L"Display",L"HDTextures",1,path)!=0;
     hd_backgrounds=GetPrivateProfileIntW(L"Display",L"HDBackgrounds",1,path)!=0;
     fps_counter=std::clamp(int(GetPrivateProfileIntW(L"Display",L"FPSCounter",0,path)),0,3);

@@ -14,7 +14,7 @@
 //          blended between its two neighbours.
 // World map (stage 2) and battles (stage 2, engine_battle.h) are described where they start.
 namespace engine_rate {
-static bool test=false,field=false;
+static bool test=false,field=false,stats=false;
 static int stage=0,world_stage=0,battle_stage=0,world_test=0;
 // Which loop ran the last tick, and the tick's place inside one original
 // tick: 0 is the tick the original game would have run.
@@ -454,6 +454,7 @@ static void __cdecl world_limiter(void* cpu){
     pace(cpu);
 }
 #include "engine_battle.h"
+#include "quick_rewards.h"
 // While the swirl is paced here, the game's own waits are skipped.
 static bool swirl_now(){return battle_stage>=2&&encounter::stepped_at>0&&now()-encounter::stepped_at<.2;}
 static constexpr int card_game_mode=8;
@@ -461,7 +462,14 @@ static void __cdecl battle_limiter(void* cpu){
     enter(battle_loop,battle_stage==1?4:1);
     // Triple Triad runs on this loop too, 15 times per second. It keeps the game's own limiter:
     // the presentation path fills its in-between frames during that wait.
-    if(!battle_stage||game_mode()==card_game_mode){battle_limiter_original(cpu);deadline=0;return;}
+    if(game_mode()==card_game_mode){
+        if(enabled&&display_settings.engine_ready&&display_settings.quick_rewards){
+            auto* trade=static_cast<BYTE*>(native_pose::writable_guest(quick_rewards::base,quick_rewards::size));
+            if(quick_rewards::collect(trade)&&stats)log("Triple Triad: grouped incoming card animations\n");
+        }
+        battle_limiter_original(cpu);deadline=0;return;
+    }
+    if(!battle_stage){battle_limiter_original(cpu);deadline=0;return;}
     if(battle_stage>=2){
         // The draw hook paced this tick's four frames; a tick that drew
         // nothing still lasts as long.
@@ -544,7 +552,7 @@ static bool install(){
 // The frame-rate option of the menu: 60 runs the engine itself at 60 in the field, on the world
 // map and in battle; Original leaves every loop to the game. A marker file
 // FF8_geometry_engine60.enabled ("stage world battle [test]") fixes the stages for testing.
-static bool fixed=false,stats=false;
+static bool fixed=false;
 static bool chosen=false,lent=false;
 static void apply(){stage=chosen&&!lent?3:0;world_stage=chosen&&!lent?2:0;battle_stage=chosen?2:0;}
 static void select(bool on){

@@ -1,5 +1,10 @@
 # FF8 Reborn
 
+> [!IMPORTANT]
+> **Versión Quick Triad** · Gana una partida de Triple Triad y elige los premios como siempre. Recibirás todas las cartas ganadas a la vez, sin animaciones ni avisos individuales. La velocidad 3× del juego es independiente. Puedes desactivar **Entrega rápida de cartas** en los ajustes del menú de F8.
+>
+> [Compilación y pruebas de esta rama](docs/QUICK-TRIAD.md) para el motor EFIGS de Steam. Las descargas y actualizaciones del proyecto original no incluyen Quick Triad.
+
 **[Descargar para Windows](https://github.com/Faga250885/FF8-Reborn/releases/latest/download/FF8-Reborn-Setup.exe)** · **[Descargar para Steam Deck](https://github.com/Faga250885/FF8-Reborn/releases/download/v1.7.2-deck.1/FF8-Reborn-Deck-Setup)** · [Read in English](README.md) · [Galería de capturas](docs/GALERIA.md)
 
 > [!IMPORTANT]
