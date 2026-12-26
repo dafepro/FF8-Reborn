@@ -22,26 +22,6 @@ static std::wstring ini;
 static bool claimed[256]={};
 static std::atomic<bool> capture_pad{false};
 
-// Only consume the rematch binding in Triple Triad. Clear pending presses
-// on focus changes, opening F8, and leaving the minigame.
-namespace card_keys {
-constexpr unsigned rematch=XINPUT_GAMEPAD_Y;
-static std::atomic<unsigned> allowed{0};
-static unsigned pending=0;
-static void context(bool playing){
-    const auto& s=display_settings;
-    const unsigned mask=playing&&!open&&enabled&&s.engine_ready&&s.quick_rematch?rematch:0;
-    allowed=mask;
-    pending&=mask;
-}
-static bool take(unsigned action){
-    const bool pressed=(pending&allowed.load()&action)!=0;
-    pending&=~action;
-    return pressed&&!open&&attached&&GetForegroundWindow()==GetAncestor(attached,GA_ROOT);
-}
-static unsigned key(UINT vk){return vk==VK_F7?rematch:0;}
-}
-
 static bool is_open(){return open;}
 static bool save_failed(){return failed;}
 static int selected(){return row;}
@@ -412,7 +392,6 @@ static void handle_close_choice(UINT key,const wchar_t* path,RetroSettings& s){
 }
 static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
     if(key==VK_F8&&!open){
-        card_keys::context(false);
         quick_notice.profile=-1;load_slots(path,s);focus_section(page);open=true;capture_pad=true;return;
     }
     if(!open)return;
@@ -584,21 +563,15 @@ static bool focused(HWND window){
 }
 static LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR) {
     if(msg==WM_NCDESTROY){
-        card_keys::context(false);
         if(current && dirty)*current=slots[active_profile];close_menu();
         RemoveWindowSubclass(window,window_proc,id);
         attached=nullptr;current=nullptr;
         std::fill_n(claimed,256,false);
     }else if(msg==WM_KILLFOCUS){
-        card_keys::context(false);
         std::fill_n(claimed,256,false);
         
     }else if(wp<256 && (msg==WM_KEYUP || msg==WM_SYSKEYUP) && claimed[wp]){
         claimed[wp]=false;
-        return 0;
-    }else if(msg==WM_KEYDOWN&&wp<256&&!open&&(card_keys::key(UINT(wp))&card_keys::allowed.load())&&focused(window)){
-        if(!(lp&(LPARAM(1)<<30)))card_keys::pending|=card_keys::key(UINT(wp));
-        claimed[wp]=true;
         return 0;
     }else if(msg==WM_KEYDOWN && wp<256 && current && (focused(window)||accessibility_test) && panel_key((UINT)wp)){
         // A test run (FF8_geometry_test_input.enabled) drives the panel behind other windows.

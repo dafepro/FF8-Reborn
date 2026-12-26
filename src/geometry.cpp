@@ -3390,13 +3390,13 @@ static void track_display_refresh(HDC handle,double time){
     }
 }
 #ifdef GEO_NATIVE_CAPTURE
-namespace hand_menu {static bool visible();static void draw(int w,int h);}
+namespace triad_menu {static bool visible();static void draw(int w,int h);}
 #endif
 static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nullptr,bool outer_restores=false){
     if(drawn_notice)*drawn_notice=0;
     const bool panel=retro_panel::is_open();
 #ifdef GEO_NATIVE_CAPTURE
-    const bool picker=!panel&&hand_menu::visible();
+    const bool picker=!panel&&triad_menu::visible();
 #else
     constexpr bool picker=false;
 #endif
@@ -3447,7 +3447,7 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
         else filter_notice::draw(0,feedback,quick.profile,quick_alpha);
     }
 #ifdef GEO_NATIVE_CAPTURE
-    if(picker&&!retro_display::retiring_front)hand_menu::draw(w,h);
+    if(picker&&!retro_display::retiring_front)triad_menu::draw(w,h);
 #endif
     if(panel&&!retro_display::retiring_front)
         retro_panel_draw::draw(display_settings.retro,retro_panel::selected(),0,w,h,!enabled);
@@ -3985,7 +3985,7 @@ static int game_mode(){
 }
 #ifdef GEO_NATIVE_CAPTURE
 #include "engine_rate.h"
-#include "hand_menu.h"
+#include "triad_menu.h"
 // What a spell's own code draws (flames, sparks, rings of light) is laid out once per tick of the
 // battle, already in screen positions. The frames in between show each of those pieces part of the
 // way from where the tick before left it. The pieces come from the engine's own draw list
@@ -4634,8 +4634,8 @@ static BOOL WINAPI swap_hook(HDC handle){
 #ifdef GEO_NATIVE_CAPTURE
     const int scene=game_mode();
     engine_rate::last_hand::tick(scene);
-    retro_panel::card_keys::context(scene==engine_rate::card_game_mode&&retro_panel::attached&&retro_panel::focused(retro_panel::attached));
-    engine_rate::quick_rematch::tick(scene,retro_panel::card_keys::take(retro_panel::card_keys::rematch));
+    engine_rate::quick_rematch::tick(scene);
+    retro_panel::rematch_capture=engine_rate::quick_rematch::capturing();
     engine_rate::card_tracker::tick(scene);
     // The game's own speed-up (three times as fast) is its limiter's doing: while it is on, fields and the
     // world map are that limiter's again (engine_rate.h).
@@ -5461,7 +5461,10 @@ static void forget_deleted_context(){
     filter_notice::tile={};
     qol_notice::tile={};
 #ifdef GEO_NATIVE_CAPTURE
-    hand_menu::tile={};
+    triad_menu::hand_tile={};
+    triad_menu::rematch_tile={};
+    engine_rate::quick_rematch::match={};
+    retro_panel::rematch_capture=false;
     engine_rate::last_hand::reset_picker();
 #endif
     fps_counter::forget();

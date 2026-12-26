@@ -3,7 +3,9 @@
 > [!IMPORTANT]
 > **Quick Triad fork** · After you confirm your first hand, Triple Triad opens **Choose hand** with **Memory** highlighted whenever you still own the five cards. Confirm to reuse them, or choose **Manual**. Use the game's regular controls.
 >
-> **F8 → Gameplay** also controls grouped card rewards, a queued rematch (**F7**), the Card Mod tracker, Draw to 100 and GF AP. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
+> After an eligible match, **Play again?** opens with **Rematch** highlighted. Confirm to challenge the same opponent, or choose **Finish** or Cancel to leave.
+>
+> Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
 > [Installation, controls and build instructions](docs/QUICK-TRIAD.md) for FFVIII Remastered on Steam with the EFIGS engine. Keep your fork installer. The downloads below and the in-game renderer update install standard Reborn and replace Quick Triad.
 

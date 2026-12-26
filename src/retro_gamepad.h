@@ -74,17 +74,6 @@ static int gameplay_shortcut(Pad& pad,unsigned held,unsigned before){
     pad.paired&=held;pad.delayed&=held;
     return action;
 }
-// A customized Reborn shortcut takes priority over a card shortcut.
-static unsigned card_chord(unsigned held){
-    if(!(held&XINPUT_GAMEPAD_BACK))return 0;
-    const unsigned action=held&card_keys::allowed.load();
-    if(!action||(action&(action-1)))return 0;
-    for(const auto& shortcut:shortcuts){
-        const unsigned binding=(display_settings.*shortcut.member).load();
-        if((held&binding)==binding)return 0;
-    }
-    return action;
-}
 static void pad_input(Pad& pad,int index,unsigned held,ULONGLONG tick,const wchar_t* path,RetroSettings& s,WORD stick_arrows=0){
     const unsigned before=pad.previous,pressed=held&~before;
     pad.previous=held;
@@ -94,12 +83,6 @@ static void pad_input(Pad& pad,int index,unsigned held,ULONGLONG tick,const wcha
     pad.ignore&=held;
     if(pad.ignore)return;
     if(!open){
-        if(const auto action=card_chord(held)){
-            if(pressed&(action|XINPUT_GAMEPAD_BACK))card_keys::pending|=action;
-            shortcut_consumed[index].fetch_or(action|XINPUT_GAMEPAD_BACK);
-            select_taps[index].pending=false;
-            return;
-        }
         const int action=gameplay_shortcut(pad,held,before);
         if(action>=0){
             const unsigned used=unsigned((display_settings.*shortcuts[action].member).load());
@@ -179,7 +162,7 @@ static void poll_pad(HWND window,const wchar_t* path,RetroSettings& s){
     }
 }
 
-static std::atomic<bool> release_pad[4]{};
+static std::atomic<bool> release_pad[4]{},rematch_capture{false};
 static bool native_select(SelectTap& tap,bool held,bool used){
     if(used){tap.pending=false;tap.until=0;return false;}
     if(held){tap.pending=true;tap.until=0;return false;}
@@ -197,8 +180,7 @@ static DWORD filter_game_pad(DWORD result,DWORD id,XINPUT_STATE* state){
     if(capture_pad.load())release_pad[id]=true;
     else if(neutral)release_pad[id]=false;
     unsigned consumed=shortcut_consumed[id].load()&held;
-    if(const auto action=card_chord(held))consumed|=action|XINPUT_GAMEPAD_BACK;
-    bool select_modifier=card_keys::allowed.load()!=0;
+    bool select_modifier=false;
     for(const auto& shortcut:shortcuts){
         const unsigned binding=unsigned((display_settings.*shortcut.member).load());
         if((held&binding)==binding)consumed|=binding;
@@ -212,6 +194,15 @@ static DWORD filter_game_pad(DWORD result,DWORD id,XINPUT_STATE* state){
     state->dwPacketNumber+=tap.extra_packets.load();
     if(release_pad[id])p={};
     else{
+        // The field reads the stick separately from mapped directions.
+        // Route it through the D-pad while the rematch choice has focus.
+        if(rematch_capture.load()){
+            if(p.sThumbLY>18000)p.wButtons|=XINPUT_GAMEPAD_DPAD_UP;
+            if(p.sThumbLY<-18000)p.wButtons|=XINPUT_GAMEPAD_DPAD_DOWN;
+            if(p.sThumbLX>18000)p.wButtons|=XINPUT_GAMEPAD_DPAD_RIGHT;
+            if(p.sThumbLX<-18000)p.wButtons|=XINPUT_GAMEPAD_DPAD_LEFT;
+            p.sThumbLX=p.sThumbLY=0;
+        }
         if(select_modifier)p.wButtons&=WORD(~XINPUT_GAMEPAD_BACK);
         p.wButtons&=WORD(~consumed);
         if(tap_visible)p.wButtons|=XINPUT_GAMEPAD_BACK;

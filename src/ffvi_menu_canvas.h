@@ -5,6 +5,7 @@ constexpr COLORREF ink=RGB(248,248,239),mint=RGB(162,245,255),secondary=ink;
 constexpr COLORREF muted=RGB(181,180,206),warning=RGB(255,208,147),track=RGB(28,28,74);
 constexpr COLORREF text_shadow=RGB(16,16,42);
 static constexpr Glyph localized_glyphs[]={
+    {0x00bf,7,7,{0,8,8,0,8,16,32,32,28,0,0,0}},
 #include "menu_glyphs.inc"
 };
 

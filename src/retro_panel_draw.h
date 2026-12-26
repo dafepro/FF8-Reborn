@@ -372,7 +372,7 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
         case MenuSize:return menu_locale::text(L"Adjust the menu size. Enter / A resets it to 100%.");
         case QuickRewards:return menu_locale::text(L"Collect all won cards at once after choosing prizes.");
         case ReuseHand:return menu_locale::text(L"Offer your last hand first or always pick manually.");
-        case QuickRematch:return menu_locale::text(L"F7 or Select + Y queues or cancels a rematch.");
+        case QuickRematch:return menu_locale::text(L"Offer a rematch when you return to the same opponent.");
         case TargetLevel:return menu_locale::text(L"Choose a card level or Off. Pick a card below.");
         case TargetCard:{
             const int id=display_settings.card_target;

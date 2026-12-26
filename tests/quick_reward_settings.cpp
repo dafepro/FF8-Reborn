@@ -73,29 +73,24 @@ int main(){
     display_settings.load(path);
     assert(display_settings.ap_multiplier==1&&display_settings.card_target==-1);
     key(VK_F8);assert(!is_open());
-    assert(!card_keys::key(VK_F6)&&card_keys::key(VK_F7)==card_keys::rematch);
-    {
-        const unsigned action=card_keys::rematch;
-        const unsigned chord=XINPUT_GAMEPAD_BACK|action;
-        card_keys::context(false);
-        assert(!card_chord(chord));
-        card_keys::context(true);
-        assert(!card_chord(XINPUT_GAMEPAD_BACK|XINPUT_GAMEPAD_X));
-        assert(card_chord(chord)==action);
+    assert(!panel_key(VK_F6)&&!panel_key(VK_F7)&&panel_key(VK_F8));
+    for(WORD button:{XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_Y}){
+        const unsigned chord=XINPUT_GAMEPAD_BACK|button;
         pad_input(pad,0,chord,3,path,s);
-        assert(card_keys::pending==action);
-        card_keys::pending=0;
-        pad_input(pad,0,chord,4,path,s);
-        assert(!card_keys::pending);
         XINPUT_STATE input{};input.Gamepad.wButtons=WORD(chord);
         filter_game_pad(ERROR_SUCCESS,0,&input);
-        assert(!input.Gamepad.wButtons);
+        assert(input.Gamepad.wButtons&button);
+        assert(!is_open());
         pad_input(pad,0,0,5,path,s);
-        display_settings.menu_shortcut=chord;
-        assert(!card_chord(chord));
-        display_settings.menu_shortcut=controller_bindings::menu;
     }
-    card_keys::context(false);
+    XINPUT_STATE stick{};
+    stick.Gamepad.sThumbLY=-22000;
+    filter_game_pad(ERROR_SUCCESS,1,&stick);
+    assert(stick.Gamepad.sThumbLY==-22000&&!stick.Gamepad.wButtons);
+    rematch_capture=true;
+    filter_game_pad(ERROR_SUCCESS,1,&stick);
+    assert(!stick.Gamepad.sThumbLY&&stick.Gamepad.wButtons==XINPUT_GAMEPAD_DPAD_DOWN);
+    rematch_capture=false;
     assert(DeleteFileW(path));
 
     for(int i=0;i<=int(menu_locale::Language::Japanese);++i){
@@ -106,7 +101,7 @@ int main(){
         assert(space>=4*24);
         const auto warning=ui::help(ModUpdate,s,update_available,false,L"");
         assert(warning.find(L"Quick Triad")!=std::wstring::npos);
-        for(auto key:{L"Memory",L"Manual",L"Choose hand",L"Last hand",L"Hand selection",L"Use your last hand.",L"Pick five cards."}){
+        for(auto key:{L"Play again?",L"Finish",L"Rematch",L"Memory",L"Manual",L"Choose hand",L"Last hand",L"Hand selection",L"Use your last hand.",L"Pick five cards."}){
             const auto localized=menu_locale::text(key);
             for(auto ch:std::wstring(localized))assert(ui::glyph(ch).code==ch);
         }

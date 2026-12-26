@@ -35,6 +35,7 @@ static void (__cdecl *clock_original)(void*);
 static void (__cdecl *fade_original)(void*);
 static void (__cdecl *pose_original)(void*);
 static constexpr uint32_t other_count=0x1d9d019,models=0x1dcb340;
+#include "quick_rematch.h"
 static unsigned blended=0,blend_skips=0;
 static bool active(){return field&&stage>=2;}
 // A translated guest function returns by popping its return slot.
@@ -106,6 +107,7 @@ static void script_positions(uint16_t* into){
     }
 }
 static void __cdecl entities(void* cpu){
+    quick_rematch::input();
     if(active()){
         odd=!odd;
         if(odd){++skipped;guest_return(cpu);return;}
@@ -456,7 +458,6 @@ static void __cdecl world_limiter(void* cpu){
 #include "engine_battle.h"
 #include "quick_rewards.h"
 #include "last_hand.h"
-#include "quick_rematch.h"
 #include "card_tracker.h"
 #include "battle_qol.h"
 // While the swirl is paced here, the game's own waits are skipped.

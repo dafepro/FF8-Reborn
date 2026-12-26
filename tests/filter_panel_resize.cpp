@@ -301,7 +301,7 @@ int main(){
     qol_notice::progress={52,7,0x12};
     notice();
     demand(qol_notice::positions==0x12&&qol_notice::tile.h==39,"wanted slots");
-    qol_notice::show(L"Rematch queued");notice();
+    qol_notice::show(L"Rematch unavailable");notice();
     demand(qol_notice::tile.h==54,"simultaneous status and prizes");
     qol_notice::progress={};notice();
     demand(qol_notice::tile.h==24,"status only");
@@ -323,17 +323,35 @@ int main(){
         picker::memory.manual=manual;
         picker::memory.shown=false;
         demand(begin_retro_frame(dc,width,height),"hand selection frame");
-        demand(picker::memory.shown&&hand_menu::tile.color,"hand menu presented");
-        const auto& tile=hand_menu::tile;
+        demand(picker::memory.shown&&triad_menu::hand_tile.color,"hand menu presented");
+        const auto& tile=triad_menu::hand_tile;
         std::vector<BYTE> pixels(tile.w*tile.h*4);
         pBindFramebuffer(GL_READ_FRAMEBUFFER,tile.fbo);glReadBuffer(GL_COLOR_ATTACHMENT0);
         glReadPixels(0,0,tile.w,tile.h,GL_BGRA,GL_UNSIGNED_BYTE,pixels.data());
         ui::Canvas expected(tile.w,tile.h,tile.w);
-        hand_menu::paint(expected,picker::memory.hand,manual);
+        triad_menu::paint_hand(expected,picker::memory.hand,manual);
         demand(!memcmp(pixels.data(),expected.pixels,pixels.size()),"stale hand or cursor");
         retro_display::end_window(false,false,width,height);
     }
     picker::tick(1);
-    demand(!hand_menu::visible(),"hand menu dismissed on leaving Triple Triad");
+    demand(!triad_menu::visible(),"hand menu dismissed on leaving Triple Triad");
+    namespace rematch=engine_rate::quick_rematch;
+    rematch::match.phase=rematch::asking;
+    for(bool finish:{false,true,false}){
+        rematch::match.finish=finish;
+        rematch::match.shown=false;
+        demand(begin_retro_frame(dc,width,height),"rematch frame");
+        const auto& tile=triad_menu::rematch_tile;
+        demand(rematch::match.shown&&tile.color,"rematch menu presented");
+        std::vector<BYTE> pixels(tile.w*tile.h*4);
+        pBindFramebuffer(GL_READ_FRAMEBUFFER,tile.fbo);glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glReadPixels(0,0,tile.w,tile.h,GL_BGRA,GL_UNSIGNED_BYTE,pixels.data());
+        ui::Canvas expected(tile.w,tile.h,tile.w);
+        triad_menu::paint_rematch(expected,finish);
+        demand(!memcmp(pixels.data(),expected.pixels,pixels.size()),"stale Rematch or Finish cursor");
+        retro_display::end_window(false,false,width,height);
+    }
+    rematch::tick(3);
+    demand(!triad_menu::visible(),"rematch menu dismissed on changing scene");
     puts("Menu sections, gameplay notices, zoom, focus, unsaved changes, three shortcut recorders and update dialog: visual checks passed");
 }

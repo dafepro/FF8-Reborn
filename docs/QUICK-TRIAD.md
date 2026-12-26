@@ -10,10 +10,16 @@ To pick different cards, move to **Manual** and confirm, or press Cancel. This a
 
 The mod remembers your hand for this game session. If a card is missing, including a duplicate, it goes straight to manual selection. Random and Sudden Death redeals keep their normal behavior.
 
+## Play again
+
+After a win, loss or draw, finish the trade and any dialogue. Release the controls and stay by your opponent. When field control returns, **Play again?** opens with **Rematch** highlighted. Press your usual confirm button to challenge the same opponent once. Choose **Finish** or press Cancel to leave. Neither this menu nor **Choose hand** needs a shortcut.
+
+The game handles invitations, rules and quest events normally. The prompt skips the Queen of Cards, declined invitations and matches that continue automatically. Moving away, changing fields or a busy scene can prevent the prompt from appearing. If the original opponent leaves or another NPC steps in, the game will not issue a challenge to the wrong person. To skip the question after every match, turn off **Quick rematch** in Gameplay.
+
 ## Install or upgrade
 
 1. Close FFVIII and its launcher. Keep a separate save from before you use the battle options. The game saves the resulting magic, AP, learned abilities and cards normally.
-2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check the detected Steam game folder and choose **Install**. You can upgrade the earlier Quick Triad builds (`2a44a85` and `d651c9a`) directly. You do not need to install standard Reborn first.
+2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check the detected Steam game folder and choose **Install**. You can upgrade earlier Quick Triad builds (`2a44a85`, `d651c9a` and `aadafac`) directly. You do not need to install standard Reborn first.
 3. On Steam Deck, use **FF8-Reborn-Quick-Triad-Deck-Setup** instead. In Desktop Mode, mark the file executable in its properties and run it. Use the Deck build only on the Deck.
 4. Launch through Steam and play. To change defaults, press **F8**, then **Tab** until **Gameplay** is highlighted and press **Enter**. Use the arrows to change a row. On a controller use **Select + Start**, switch sections with the shoulders and adjust with the D-pad.
 
@@ -27,12 +33,10 @@ Gameplay appears when Reborn recognizes the Steam EFIGS engine (English, French,
 | --- | --- | --- |
 | Quick card rewards | On | Win and choose prizes normally. All incoming cards finish together. Under All that means five cards. Direct still shows outgoing cards. Draws and losses keep their usual sequence. |
 | Hand selection | Memory | Offer the last hand in the card game. Set this to **Manual** to skip the prompt and always pick your own cards. |
-| Quick rematch | On | Press **F7** or **Select + Y** during a match to queue one more challenge. Repeat to cancel. After the match release the controls and stay in place. |
+| Quick rematch | On | Offer **Rematch** or **Finish** when you return to the same opponent after a match. |
 | Track card level and Target card | Level 5, Elnoyle | Choose a level, then a card. After a win, gold numbers mark matching prizes from left to right. The display shows copies owned, the cost of one refinement and the resulting item. Level **Off** hides the guide. |
 | Draw to 100 | On | A successful **Draw → Stock** fills that character's chosen spell up to 100, subject to available inventory space. Failure, Draw → Cast and drawing GFs stay unchanged. |
 | GF ability points | 2× | Choose **1×**, **2×** or **4×**. Only GFs receiving AP benefit. Multiplied awards cap at 255 per GF per battle. Character and GF EXP stay unchanged. |
-
-A rematch uses the game's field challenge button once control returns. It preserves invitations, rule prompts and post-game events. It cancels if the field, player position or target changes, or if the field stays busy for too long. It skips the Queen of Cards. If the shortcut says the rematch is unavailable, challenge the NPC manually.
 
 For example, **Elnoyle 7/10** above **Energy Crystal** means you need three more copies. Cards you brought into the match are included in the count. If you win the tracked card, the guide reads your inventory again on return to the field. The guide never chooses prizes or refines cards. The 110 targets follow the [card IDs](https://hobbitdur.github.io/FF8ModdingWiki/technical-reference/list/card-list/) and [Card Mod recipes](https://hobbitdur.github.io/FF8ModdingWiki/technical-reference/menu/gf-refinement/refine-abilities-default-values/#card-mod) for the standard game. Mods that change recipes may give different results.
 
@@ -66,4 +70,4 @@ $tools = @{ GlewInclude = 'C:\deps\glew\include'; Zig = 'C:\tools\zig\zig.exe' }
 
 The build produces `dist/FF8-Reborn-Setup.exe` and `dist/FF8-Reborn-Deck-Setup`. The packaged copies add Quick Triad to their filenames for identification. The test script runs the gameplay, settings, controller, card transition and display tests for both renderer configurations. Use `-Platform windows` or `-Platform deck` to run just one. The Deck tests exercise the Proton-targeted DLL logic on Windows. They do not start SteamOS.
 
-For an in-game check, keep a separate save and compare inventory before and after One, Diff, All and a Direct trade with an outgoing card. Check that Memory stops at the final confirmation and that cancelling the menu allows manual picks. Confirm that a queued rematch can be cancelled and moving away prevents the next challenge. Try Draw on a partly stocked spell, then switch AP to 1× for a baseline. Compare the ability progress and EXP with a repeat battle at 2×.
+For an in-game check, keep a separate save and compare inventory before and after One, Diff, All and a Direct trade with an outgoing card. Check that Memory stops at the final confirmation and that cancelling the menu allows manual picks. Confirm that Rematch starts one challenge and that Finish and Cancel leave you on the field. Try Draw on a partly stocked spell, then switch AP to 1× for a baseline. Compare the ability progress and EXP with a repeat battle at 2×.
