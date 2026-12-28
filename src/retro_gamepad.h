@@ -106,7 +106,7 @@ static void pad_input(Pad& pad,int index,unsigned held,ULONGLONG tick,const wcha
     const WORD shoulders=XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_RIGHT_SHOULDER;
     if(pressed&XINPUT_GAMEPAD_B)handle_key(VK_ESCAPE,path,s);
     else if(pressed&XINPUT_GAMEPAD_A)handle_key(VK_RETURN,path,s);
-    else if(!arrows&&(pressed&shoulders)&&(held&shoulders)!=shoulders){
+    else if(!incident_report::visible()&&!arrows&&(pressed&shoulders)&&(held&shoulders)!=shoulders){
         const int step=(pressed&XINPUT_GAMEPAD_RIGHT_SHOULDER)?1:-1;
         if(choosing_section)change_section(step);
         else if(!confirm_close&&!update_choice_open){

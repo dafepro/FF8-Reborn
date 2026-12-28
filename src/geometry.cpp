@@ -2,6 +2,7 @@
 #include <memory_resource>
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <commctrl.h>
 #include <xinput.h>
 #include <GL/glew.h>
@@ -119,6 +120,8 @@ struct DisplaySettings {
 // drawing thread to open or close it: the menu and the download both ask.
 static std::atomic<bool> hd_pack_installed{false},hd_refresh{false};
 static std::wstring retro_ini_path;
+#include "incident_save.h"
+#include "incident_report.h"
 #include "retro_panel.h"
 void DisplaySettings::load(const wchar_t* path){
     const int value=GetPrivateProfileIntW(L"Display",L"FPS",default_fps,path);
@@ -3333,9 +3336,16 @@ namespace triad_menu {static bool visible();static void draw(int w,int h);}
 #endif
 // The effect that opens a battle.
 static constexpr int encounter_transition=3003;
+#include "incident_frame.h"
+namespace incident_state {static std::string snapshot();}
+#include "incident_history.h"
 static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nullptr,bool outer_restores=false){
     if(drawn_notice)*drawn_notice=0;
     const bool panel=retro_panel::is_open();
+    if(!panel){
+        incident_frame::invalidate();
+        incident_history::recent.observe(GetTickCount64());
+    }
 #ifdef GEO_NATIVE_CAPTURE
     const bool picker=!panel&&triad_menu::visible();
 #else
@@ -3381,6 +3391,7 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
     const int overlay_w=menu?w:std::max({fps_counter::tile_w*scale,notice.x+notice.w,feedback.x+feedback.w});
     const int overlay_h=menu?h:feedback.h?h-feedback.y:occupied;
     if(!retro_display::begin_window(filter,handle,w,h,menu||scale||notice.h||feedback.h,overlay_w,overlay_h,outer_restores))return false;
+    if(panel&&!retro_display::retiring_front)incident_history::panel_frame(w,h);
     if(scale&&!retro_display::retiring_front)fps_counter::draw(w,h,scale);
     if(notice_alpha>0&&!retro_display::retiring_front&&update_notice::draw(0,notice,notice_alpha)&&drawn_notice)
         *drawn_notice=offered;
@@ -4316,6 +4327,7 @@ static bool present_encounter(int w,int h,int lines){
          int(std::lround(h*(480-lines)/960.)),0,(w-fit)/2);
     return true;
 }
+#include "incident_state.h"
 static BOOL WINAPI swap_hook(HDC handle){
     if(inside||!wglGetCurrentContext()||(!loaded&&!initialize_gl())||
        GetCurrentThreadId()!=thread||wglGetCurrentContext()!=context)return real_swap(handle);
@@ -4756,6 +4768,9 @@ static void forget_deleted_context(){
     test_target={};reference_target={};parity_samples={};encounter_native={};
     for(auto&s:field_blur::levels)s={};field_blur::isolated_edge={};for(auto&s:infirmary::sheets)s={};
     qa_tiny={};
+    incident_frame::context_lost();
+    incident_history::recent={};
+    incident_report::reset(retro_panel::is_open());
     capture_target=0;test_capture_requested=false;last_swap=0;
     width=height=0;set_interval=nullptr;
     texture_dump::context_lost();

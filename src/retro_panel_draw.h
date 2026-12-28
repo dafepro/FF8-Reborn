@@ -5,6 +5,7 @@ namespace retro_panel_draw {
 static Surface panel;
 static std::array<int,64> last_state{};
 static unsigned last_update_revision=0;
+static unsigned last_report_revision=0;
 static bool painted=false;
 constexpr int display_width=256,filter_width=256,side_width=126;
 constexpr int main_y=26,first_y=32,filter_row=17,display_row=17;
@@ -49,7 +50,7 @@ static Placement place(retro_panel::Section page,bool restore,int w,int h,int co
         available_height/double(design_height(retro_panel::Section::ScreenFilter,true)+16));
     const double whole=std::max(1.,std::round(h/400.));
     const double normal=fit>=1.?std::min(whole,std::floor(fit)):fit;
-    const int sidebar=main_y+keys_height+(bypass?20:0)+2;
+    const int sidebar=page==retro_panel::Section::Display?208:main_y+keys_height+(bypass?20:0)+2;
     const double scale=std::min({normal*(display_settings.menu_scale/100.),width_fit,available_height/double(sidebar+16)});
     const int visible_height=std::min(design_height(page,restore,bypass),int(std::floor(available_height/scale+1e-6))-16);
     const int margin=int(std::lround(8*scale));
@@ -126,10 +127,24 @@ static void row_label(Canvas& c,int id,int selected,int y,int height,const wchar
     }
     c.label(title,left+indent,y,end,y+height,0,title_colour);
 }
-static void draw_update(Canvas& c,int selected,retro_panel::UpdateState update,UpdateMeter meter,const std::wstring& available){
+// Keep the current Display row visible at the larger menu sizes. Off-page
+// rows (including their progress bars) are clipped above the canvas.
+struct DisplayRows {
+    int start,count;
+    DisplayRows(int selected,int footer){
+        count=std::max(1,(footer-first_y-5)/display_row);
+        const int index=(row_top(selected,false)-first_y)/display_row;
+        start=std::max(0,index+1-count);
+    }
+    int y(int id)const{
+        const int row=(row_top(id,false)-first_y)/display_row-start;
+        return row<0||row>=count?-2*display_row:first_y+row*display_row;
+    }
+};
+static void draw_update(Canvas& c,int selected,retro_panel::UpdateState update,UpdateMeter meter,const std::wstring& available,const DisplayRows& rows){
     using namespace retro_panel;
     const auto message=update_message(update);
-    const int y=row_top(ModUpdate,false),right=display_width-9;
+    const int y=rows.y(ModUpdate),right=display_width-9;
     wchar_t progress[32]{};
     if(update==update_downloading){
         if(meter.percent>=0)swprintf(progress,std::size(progress),L"%d%%",meter.percent);
@@ -141,8 +156,10 @@ static void draw_update(Canvas& c,int selected,retro_panel::UpdateState update,U
     row_label(c,ModUpdate,selected,y,display_row,message.action,tag_fits?available.c_str():progress[0]?progress:message.status,
               right,update_actionable(update)?ink:muted,update==update_error?warning:ink);
     static const std::wstring installed(update_version::tag,update_version::tag+sizeof(update_version::tag)-1);
-    row_label(c,ReportBug,selected,row_top(ReportBug,false),display_row,menu_locale::text(L"Report a bug"),report_note?report_note():nullptr,right);
-    row_label(c,InstalledVersion,selected,row_top(InstalledVersion,false),display_row,menu_locale::text(L"Installed version"),installed.c_str(),right);
+    row_label(c,LocalReport,selected,rows.y(LocalReport),display_row,L"Local bug report",L"Offline",right,ink,mint);
+    const auto note=report_note?report_note():nullptr;
+    row_label(c,ReportBug,selected,rows.y(ReportBug),display_row,menu_locale::text(L"Report a bug"),note?note:L"Online",right);
+    row_label(c,InstalledVersion,selected,rows.y(InstalledVersion),display_row,menu_locale::text(L"Installed version"),installed.c_str(),right);
     if(update==update_downloading||update==update_verifying||update==update_saving||update==update_ready){
         const int top=y+display_row-3;
         c.box(left,top,right,top+3,track);
@@ -168,9 +185,9 @@ static std::wstring gigabytes(unsigned kib){
     swprintf(text,std::size(text),L"%.1f GB",kib/1048576.);
     return text;
 }
-static void draw_textures(Canvas& c,int selected,const TextureView& view){
+static void draw_textures(Canvas& c,int selected,const TextureView& view,const DisplayRows& rows){
     using namespace retro_panel;
-    const int y=row_top(Textures,false),right=display_width-9;
+    const int y=rows.y(Textures),right=display_width-9;
     wchar_t value[48]{};
     COLORREF colour=ink;
     switch(view.state){
@@ -185,7 +202,7 @@ static void draw_textures(Canvas& c,int selected,const TextureView& view){
     row_label(c,Textures,selected,y,display_row,menu_locale::text(L"HD textures"),value,right,ink,colour);
     // The backgrounds have a switch of their own; without the download there is nothing to switch.
     const bool have=view.state==texture_installed||view.state==texture_update;
-    row_label(c,Backgrounds,selected,row_top(Backgrounds,false),display_row,menu_locale::text(L"HD backgrounds"),
+    row_label(c,Backgrounds,selected,rows.y(Backgrounds),display_row,menu_locale::text(L"HD backgrounds"),
         have?menu_locale::text(display_settings.hd_backgrounds?L"On":L"Off"):L"—",right,ink,ink);
     if(view.state==texture_downloading||view.state==texture_verifying||view.state==texture_paused){
         const int top=y+display_row-3;
@@ -215,8 +232,9 @@ static std::wstring texture_help(const TextureView& view){
                               menu_locale::text(L"Sharper 3D textures and backgrounds. Optional download.");
     }
 }
-static void draw_display(Canvas& c,int selected,retro_panel::UpdateState update,UpdateMeter meter,const std::wstring& available){
+static void draw_display(Canvas& c,int selected,retro_panel::UpdateState update,UpdateMeter meter,const std::wstring& available,int footer){
     using namespace retro_panel;
+    const DisplayRows rows(selected,footer);
     const wchar_t* counter_sizes[]={menu_locale::text(L"Off"),menu_locale::text(L"Small"),menu_locale::text(L"Medium"),menu_locale::text(L"Large")};
     const int rate=display_settings.fps_setting;
     const wchar_t* fps=menu_locale::text(!rate?L"Original":rate==30?L"30 FPS":L"60 FPS");
@@ -224,15 +242,15 @@ static void draw_display(Canvas& c,int selected,retro_panel::UpdateState update,
     const wchar_t* values[]={display_settings.atlas?L"Reborn":menu_locale::text(L"Original"),display_settings.wide?menu_locale::text(L"Widescreen"):menu_locale::text(L"Original (4:3)"),
         fps,display_settings.field_sides?menu_locale::text(L"On"):menu_locale::text(L"Off"),counter_sizes[display_settings.fps_counter]};
     for(int i=Map;i<=Counter;++i)
-        row_label(c,i,selected,row_top(i,false),display_row,labels[i-Map],values[i-Map],display_width-9);
+        row_label(c,i,selected,rows.y(i),display_row,labels[i-Map],values[i-Map],display_width-9);
     for(const auto& [id,title,spread]:{std::tuple{BattleMenus,L"Battle menus",display_settings.wide_battle_menus},
                                        std::tuple{GeneralMenus,L"General menus",display_settings.wide_menus}}){
         const bool wide=display_settings.wide;
-        row_label(c,id,selected,row_top(id,false),display_row,menu_locale::text(title),
+        row_label(c,id,selected,rows.y(id),display_row,menu_locale::text(title),
                   menu_locale::text(wide&&spread?L"Widescreen":L"Original (4:3)"),display_width-9,wide?ink:muted,wide?ink:muted);
     }
-    draw_textures(c,selected,texture_view());
-    draw_update(c,selected,update,meter,available);
+    draw_textures(c,selected,texture_view(),rows);
+    draw_update(c,selected,update,meter,available,rows);
 }
 static void draw_filter(Canvas& c,const RetroSettings& s,int selected,int w,int h,int footer){
     using namespace retro_panel;
@@ -358,6 +376,7 @@ static void draw_update_prompt(Canvas& c,int right){
 static std::wstring help(int selected,const RetroSettings& s,retro_panel::UpdateState update,bool failed,const std::wstring& available){
     using namespace retro_panel;
     if(failed)return menu_locale::text(L"Couldn’t save your changes. Try again.");
+    if(selected==LocalReport)return L"Save notes and the scene from when you opened Reborn. Nothing is sent.";
     if(selected==ReportBug)return menu_locale::text(
 #ifdef GEO_STEAM_DECK
         L"Send this session's log and the previous one to the developer."
@@ -431,9 +450,11 @@ static void centered_icon_label(Canvas& c,const wchar_t* text,int x,int y,int wi
     const int draw_y=y+(height-(bottom-top+1))/2-top;
     c.label(text,draw_x,draw_y,draw_x+pen,draw_y+11,0,ink);
 }
+#include "incident_draw.h"
 static void render(Canvas& c,const RetroSettings& s,int selected,bool bypass,bool failed,
                    retro_panel::UpdateState update,UpdateMeter meter,int w,int h){
     using namespace retro_panel;
+    if(incident_report::visible()){draw_report(c);return;}
     const auto page=section_view();
     const bool filter=page==Section::ScreenFilter;
     const bool record=recording_shortcut&&!confirm_close;
@@ -479,7 +500,7 @@ static void render(Canvas& c,const RetroSettings& s,int selected,bool bypass,boo
         if(filter)draw_filter(c,s,selected,w,h,footer);
         else if(page==Section::MenuSettings)draw_menu_settings(c,selected);
         else if(page==Section::Gameplay)draw_gameplay(c,selected,footer);
-        else draw_display(c,selected,update,meter,available);
+        else draw_display(c,selected,update,meter,available,footer);
         hint=choose?menu_locale::format(L"Enter / A opens {}. Esc / B goes back.",
                                         menu_locale::text(section_names[int(pending_section)])):
                     help(selected,s,update,failed,available);
@@ -565,7 +586,7 @@ static bool draw(const RetroSettings& settings,int selected,GLuint target,int w,
 #ifdef GEO_NATIVE_CAPTURE
     if(page==retro_panel::Section::Display)update_revision=mod_update::revision.load(std::memory_order_acquire);
 #endif
-    const bool changed=!painted||last_state!=state||last_update_revision!=update_revision;
+    const bool changed=!painted||last_state!=state||last_update_revision!=update_revision||last_report_revision!=incident_report::revision;
     const bool active_update=page==retro_panel::Section::Display&&(update==retro_panel::update_downloading||
                              update==retro_panel::update_verifying||update==retro_panel::update_saving);
     if(changed||active_update){
@@ -582,6 +603,7 @@ static bool draw(const RetroSettings& settings,int selected,GLuint target,int w,
         render(canvas,settings,selected,bypass,failed,update,meter,w,h);
         if(!upload(panel,canvas))return false;
         last_state=state;last_meter=meter;last_update_revision=update_revision;painted=true;
+        last_report_revision=incident_report::revision;
     }
     return blit(panel,target,position.x,position.y,position.w,position.h,1.f);
 }

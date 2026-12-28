@@ -1,6 +1,17 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.3** combines Reborn 1.7.6 with four Triple Triad features, two battle options and fixes for field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.4** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Local bug reports
+
+1. Open Reborn as soon as you see a problem. The mod captures the game behind the menu before drawing it. To capture a different moment, close Reborn and open it again.
+2. Choose **Display → Local bug report**. Type what happened or paste with Ctrl+V. Shift+Enter adds a line. You can also leave the notes blank and use just the controller.
+3. Use Up and Down to choose attachments. **Screenshot** starts on when an image is available. **Attach save** starts off. It copies the displayed manual save only if the file is unchanged. It may be from an earlier scene. The mod never saves over your game or creates a resumable snapshot.
+4. Choose **Save report** and press Enter or A. Use **Open folder** to see the result. **Cancel** discards the draft. Closing Reborn also clears any unsaved notes.
+
+Each report gets its own dated folder in `%LOCALAPPDATA%\FF8-Reborn\BugReports`. The UTF-8 file `report.txt` contains your notes, version, settings, scene, recent changes in framing and background state, and available field, animation and dialogue status. The history covers up to 180 frames or four seconds. The optional `scene.bmp` is a single game image up to 1920 × 1080. The optional `.ff8` file comes from the most recently modified regular save in a single Steam profile. The option is unavailable if the profile is ambiguous or the file is busy.
+
+This action sends nothing. Reborn's separate **Report a bug** entry is marked **Online** and does not read the local reports. Review notes, images and game saves before sharing them.
 
 ## Backgrounds and menus
 

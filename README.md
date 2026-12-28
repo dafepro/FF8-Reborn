@@ -7,7 +7,7 @@
 >
 > Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> **v1.7.6-qt.3** keeps [HD backgrounds during room fades and widescreen menus steady during selections](docs/QUICK-TRIAD.md#backgrounds-and-menus). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
+> **v1.7.6-qt.4** adds [local bug reports](docs/QUICK-TRIAD.md#local-bug-reports) with notes, scene details and optional attachments. From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
 
 **[Install Quick Triad on Windows or Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 

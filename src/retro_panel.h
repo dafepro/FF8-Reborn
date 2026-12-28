@@ -7,7 +7,7 @@ enum class CloseChoice { Save, Discard, KeepEditing };
 static bool confirm_close=false;
 static CloseChoice close_choice=CloseChoice::KeepEditing;
 enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, BattleMenus, GeneralMenus,
-           QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
+           LocalReport,QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
 enum class Section { Display, ScreenFilter, MenuSettings, Gameplay };
 static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings,Section::Gameplay};
 // The Japanese renderer supports 60 FPS, but the gameplay hooks are EFIGS-only.
@@ -94,7 +94,7 @@ static int preset(const RetroSettings& s) {
     }
     return s.mode==1?profile_count:profile_count+1;
 }
-static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,ReportBug,ModUpdate,InstalledVersion};
+static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,LocalReport,ReportBug,ModUpdate,InstalledVersion};
 static constexpr Row filter_order[]={Profile,Lines,Pixels,Edges,Dither,MotionBlur,Scan,Mask,Glow,TVSimulation,TVScreen,PhosphorStrength,PhosphorSharpness,Restore,SaveCustom};
 static constexpr Row menu_order[]={MenuSize,MenuShortcut,PreviousFilterShortcut,NextFilterShortcut};
 static constexpr Row gameplay_order[]={QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp};
@@ -361,6 +361,7 @@ static int next_percent(int value,int direction){
     return std::max(0,(value-1)/10*10);
 }
 static void close_menu(){
+    incident_report::reset();
     recording_shortcut=false;
     update_choice_open=false;update_close_failed=false;
     open=false;confirm_close=false;choosing_section=false;dirty=false;failed=false;capture_pad=false;
@@ -398,9 +399,11 @@ static void handle_close_choice(UINT key,const wchar_t* path,RetroSettings& s){
 }
 static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
     if(key==VK_F8&&!open){
+        incident_report::reset(true);
         quick_notice.profile=-1;load_slots(path,s);focus_section(page);open=true;capture_pad=true;return;
     }
     if(!open)return;
+    if(incident_report::visible()){incident_report::key(key);return;}
     if(recording_shortcut){
         if(key==VK_ESCAPE||key==VK_F8){recording_shortcut=false;failed=false;shortcut_conflict=false;}
         return;
@@ -435,6 +438,10 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
     const bool activate=key==VK_RETURN;
     if(!activate&&key!=VK_LEFT&&key!=VK_RIGHT)return;
     if(row==InstalledVersion||!editable(s,row))return;
+    if(row==LocalReport){
+        if(activate)incident_report::begin(incident_save::latest());
+        return;
+    }
     if(row==ReportBug){
         if(activate&&report_action)report_action();
         return;
@@ -565,7 +572,7 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
     dirty=!same_filter(s,slots[active_profile]);failed=false;
 }
 static bool panel_key(UINT key){
-    return recording_shortcut||confirm_close||update_choice_open||choosing_section||key==VK_F8||(open&&(key==VK_UP||key==VK_DOWN||key==VK_LEFT||key==VK_RIGHT||
+    return incident_report::visible()||recording_shortcut||confirm_close||update_choice_open||choosing_section||key==VK_F8||(open&&(key==VK_UP||key==VK_DOWN||key==VK_LEFT||key==VK_RIGHT||
         key==VK_RETURN||key==VK_ESCAPE||key==VK_SHIFT||key==VK_TAB));
 }
 static bool focused(HWND window){
@@ -579,7 +586,10 @@ static LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp,UIN
         std::fill_n(claimed,256,false);
     }else if(msg==WM_KILLFOCUS){
         std::fill_n(claimed,256,false);
-        
+    }else if(msg==WM_CHAR&&incident_report::visible()){
+        if(wp>=32&&wp<=0xffff&&(focused(window)||accessibility_test))
+            incident_report::character(wchar_t(wp));
+        return 0;
     }else if(wp<256 && (msg==WM_KEYUP || msg==WM_SYSKEYUP) && claimed[wp]){
         claimed[wp]=false;
         return 0;
@@ -589,6 +599,17 @@ static LRESULT CALLBACK window_proc(HWND window,UINT msg,WPARAM wp,LPARAM lp,UIN
         // A press already delivered to GLFW keeps its corresponding release.
         if(repeat && !claimed[wp])return 0;
         claimed[wp]=true;
+        if(incident_report::typing()){
+            if(wp=='V'&&GetKeyState(VK_CONTROL)<0&&GetKeyState(VK_MENU)>=0){
+                if(!repeat)incident_report::paste(window);
+                return 0;
+            }
+            if(wp==VK_RETURN&&GetKeyState(VK_SHIFT)<0){
+                if(!repeat)incident_report::character(L'\n');
+                return 0;
+            }
+            if(wp==VK_BACK||wp==VK_DELETE){incident_report::key(UINT(wp));return 0;}
+        }
         if(wp!=VK_SHIFT && (!repeat || wp==VK_LEFT||wp==VK_RIGHT||wp==VK_UP||wp==VK_DOWN))
             handle_key((UINT)wp,ini.c_str(),*current);
         return 0;
