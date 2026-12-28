@@ -1,10 +1,16 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.1** combines Reborn 1.7.6 with four Triple Triad features, two battle options and the field movement fix. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.2** combines Reborn 1.7.6 with four Triple Triad features, two battle options and fixes for field movement, animation and dialogue. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
 
 ## Field movement at 60 FPS
 
 The movement fix applies automatically to all fields. Characters keep their scripted speeds, even when they start running after a delay, as the MiniMog kid does in Balamb Garden. Each 60 FPS movement update covers half a step. Switching to Original or using the built-in 3× boost immediately returns to the game's full steps.
+
+Scripted animations that end in a held pose stay on their last frame. Loops return to the start of the range chosen by the game. This prevents the brief snap when the handstand kid in Timber gets up or goes back down.
+
+## Dialogue at 60 FPS
+
+Tap Confirm as usual. On the EFIGS build, Quick Triad now remembers a tap for one frame if it falls between script checks for the same ready message. This applies to one open message at a time. Choices, timed pauses and lines that the scene still controls keep their original behavior. Holding Confirm does not repeat it.
 
 ## Choose a hand
 
