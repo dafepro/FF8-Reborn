@@ -1,7 +1,6 @@
 #pragma once
 
-// Steam EFIGS. Both call sites and their original targets are checked by
-// engine_rate::install before either feature can be enabled.
+// Steam EFIGS. Each call site and its original target are checked separately.
 namespace battle_qol {
 static void (__cdecl *draw_original)(void*);
 static void (__cdecl *results_original)(void*);
@@ -45,9 +44,14 @@ static void __cdecl results(void* cpu){
     }
     memcpy(awards,scaled,sizeof(scaled));
     results_original(cpu);
-    // Limit the override to this call. Leave any engine changes intact.
-    if(native_pose::writable_guest(gf_ap,sizeof(before))==awards&&
-       memcmp(awards,scaled,sizeof(scaled))==0)memcpy(awards,before,sizeof(before));
+    // The engine can consume individual awards. Restore only our remaining
+    // overrides so another results pass cannot multiply them a second time.
+    if(native_pose::writable_guest(gf_ap,sizeof(before))!=awards)return;
+    auto* live=static_cast<BYTE*>(awards);
+    for(unsigned i=0;i<16;++i)if(scaled[i]!=before[i]){
+        auto* slot=live+i*sizeof(uint16_t);
+        if(memcmp(slot,&scaled[i],sizeof(uint16_t))==0)memcpy(slot,&before[i],sizeof(uint16_t));
+    }
 }
 static constexpr Site ap_site{0x2a1461,0x33fb00,results,&results_original};
 }

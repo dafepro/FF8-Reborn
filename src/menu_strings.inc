@@ -179,6 +179,7 @@
     {L"Track card level", L"Nivel de carta", L"Niveau de carte", L"Kartenstufe", L"Livello carta", L"Track card level"},
     {L"Trinitron grille", L"Rejilla Trinitron", L"Grille Trinitron", L"Trinitron-Gitter", L"Griglia Trinitron", L"トリニトロン"},
     {L"Try again or use the installer from GitHub.", L"Reintenta o usa el instalador de GitHub.", L"Réessayez ou utilisez l’installateur sur GitHub.", L"Erneut versuchen oder das Installationsprogramm von GitHub nutzen.", L"Riprova o usa l’installer su GitHub.", L"再試行するかGitHubのインストーラーを使ってください。"},
+    {L"Unavailable", L"No disponible", L"Indisponible", L"Nicht verfügbar", L"Non disponibile", L"Unavailable"},
     {L"Up to date", L"Al día", L"À jour", L"Aktuell", L"Aggiornato", L"最新"},
     {L"Update available", L"Nueva versión", L"Disponible", L"Verfügbar", L"Nuova versione", L"更新あり"},
     {L"Update failed", L"Error al actualizar", L"Échec", L"Updatefehler", L"Aggiornamento fallito", L"更新に失敗"},

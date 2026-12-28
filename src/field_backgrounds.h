@@ -195,9 +195,12 @@ static void release(){
     if(dat!=INVALID_HANDLE_VALUE){CloseHandle(dat);dat=INVALID_HANDLE_VALUE;}
     state=-1;
 }
-static GLuint program=0,smooth_program=0,difference=0;static bool program_tried=false;
+static GLuint program=0,smooth_program=0,difference=0,page_fbo=0;static bool program_tried=false;
 static void canvas_lost();
-static void context_lost(){canvas_lost();sharps.clear();known.clear();wanted.clear();stamps.clear();program=smooth_program=difference=0;program_tried=false;}
+static void context_lost(){
+    canvas_lost();sharps.clear();known.clear();wanted.clear();stamps.clear();
+    program=smooth_program=difference=page_fbo=0;program_tried=false;active=false;
+}
 static inline unsigned entry_of(const Group& g,int u,int v){
     const BYTE* row=mim.data()+12288+size_t(v)*1664+size_t(g.page)*128;
     if(g.eight)return row[u];
@@ -398,7 +401,6 @@ static void canvas_note(){
 // At the frame's end: canvases take the size the next frame needs.
 static void canvas_frame(bool sharp){
     if(canvases.empty())return;
-    static const auto status=(GLenum(APIENTRY*)(GLenum))wglGetProcAddress("glCheckFramebufferStatus");
     GLint drawn=0;glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&drawn);
     for(auto& item:canvases){
         Canvas& c=item.second;if(c.failed||c.large==sharp)continue;
@@ -406,14 +408,14 @@ static void canvas_frame(bool sharp){
         while(glGetError()!=GL_NO_ERROR){}
         canvas_size(c,sharp?HS:1);
         pBindFramebuffer(GL_DRAW_FRAMEBUFFER,item.first);
-        const bool whole=glGetError()==GL_NO_ERROR&&status&&status(GL_DRAW_FRAMEBUFFER)==0x8CD5;
+        const bool whole=glGetError()==GL_NO_ERROR&&pCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
         if(sharp&&!whole){canvas_size(c,1);c.failed=true;log("backgrounds: the canvas could not be enlarged\n");continue;}
         c.large=sharp;canvases_large+=sharp?1:-1;
         log(sharp?"backgrounds: canvas enlarged\n":"backgrounds: canvas back to its size\n");
     }
     pBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawn);
 }
-static void canvas_lost(){canvases.clear();canvases_large=0;}
+static void canvas_lost(){canvases.clear();canvases_large=0;canvas_seen=0;}
 static void canvas_forget(GLint id){
     for(auto it=canvases.begin();it!=canvases.end();){
         if(it->second.colour==id||it->second.depth==id){if(it->second.large)--canvases_large;it=canvases.erase(it);}else ++it;
@@ -496,29 +498,29 @@ static void frame(int displayed_field){
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_ALIGNMENT,4);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
     pActiveTexture(GL_TEXTURE2);glGetIntegerv(GL_TEXTURE_BINDING_2D,&third);pActiveTexture(GL_TEXTURE1);glGetIntegerv(GL_TEXTURE_BINDING_2D,&second);pActiveTexture(GL_TEXTURE0);glGetIntegerv(GL_TEXTURE_BINDING_2D,&first);
-    static GLuint fbo=0;if(!fbo)pGenFramebuffers(1,&fbo);
-    static const auto levels=(void(APIENTRY*)(GLenum))wglGetProcAddress("glGenerateMipmap");
-    static const auto uniform_i=(PFNGLUNIFORM1IPROC)wglGetProcAddress("glUniform1i");
-    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
+    if(!page_fbo)pGenFramebuffers(1,&page_fbo);
+    const auto levels=mipmap_proc();
+    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,page_fbo);
     if(!difference){
         // the smoothed difference, at the page's size: in half floats where the card draws to them
-        static const auto status=(GLenum(APIENTRY*)(GLenum))wglGetProcAddress("glCheckFramebufferStatus");
         glGenTextures(1,&difference);glBindTexture(GL_TEXTURE_2D,difference);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,0x812F);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,0x812F);
         real_tex_image(GL_TEXTURE_2D,0,0x881A,256,256,0,GL_RGBA,GL_FLOAT,nullptr);
         pFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,difference,0);
-        if(glGetError()!=GL_NO_ERROR||!status||status(GL_DRAW_FRAMEBUFFER)!=0x8CD5)
+        if(glGetError()!=GL_NO_ERROR||pCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
             real_tex_image(GL_TEXTURE_2D,0,GL_RGBA8,256,256,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
         while(glGetError()!=GL_NO_ERROR){}
     }
-    if(uniform_i){pUseProgram(smooth_program);uniform_i(smooth_live_at,0);uniform_i(smooth_base_at,2);pUseProgram(program);uniform_i(live_at,0);uniform_i(detail_at,1);uniform_i(base_at,2);}
+    const GLint units[]={0,1,2};
+    pUseProgram(smooth_program);pUniform1iv(smooth_live_at,1,&units[0]);pUniform1iv(smooth_base_at,1,&units[2]);
+    pUseProgram(program);pUniform1iv(live_at,1,&units[0]);pUniform1iv(detail_at,1,&units[1]);pUniform1iv(base_at,1,&units[2]);
     glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);glDisable(GL_ALPHA_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glDepthMask(GL_FALSE);
     static std::vector<BYTE> detail,small;
     std::vector<GLint> later;
     for(GLint id:wanted){
-        const auto at=known.find(id);if(at==known.end()||at->second.group<0||at->second.field!=field_now||!glIsTexture(id)||!uniform_i)continue;
+        const auto at=known.find(id);if(at==known.end()||at->second.group<0||at->second.field!=field_now||!glIsTexture(id))continue;
         const Known& k=at->second;Sharp& s=sharps[id];
         if(!s.detail||s.source!=k.picture){
             // a few a frame: reading and working out a page's tiles takes a few milliseconds
@@ -566,8 +568,10 @@ static void frame(int displayed_field){
     wanted.swap(later);
     pFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
     pActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,third);pActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,second);pActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,first);
-    glPopAttrib();
-    pActiveTexture(active);pUseProgram(before);pBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawn);
+    // GL_ALL_ATTRIB_BITS includes the draw buffer. A saved GL_BACK is only
+    // valid after rebinding the default framebuffer it came from.
+    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawn);glPopAttrib();
+    pActiveTexture(active);pUseProgram(before);
     glPixelStorei(GL_UNPACK_ROW_LENGTH,row);glPixelStorei(GL_UNPACK_ALIGNMENT,align);glPixelStorei(GL_UNPACK_SKIP_ROWS,skip_rows);glPixelStorei(GL_UNPACK_SKIP_PIXELS,skip_pixels);
     if(!(frame_number%1800)){char line[160];snprintf(line,sizeof(line),"backgrounds: %u sharp pages made, %u kept, brought up to date %u times\n",made,(unsigned)sharps.size(),passes);log(line);}
 }

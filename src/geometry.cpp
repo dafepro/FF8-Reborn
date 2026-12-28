@@ -19,6 +19,9 @@
 #include <memory>
 #include <array>
 #include <bitset>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #include <string>
 #include <cstddef>
 #include <atomic>
@@ -926,6 +929,13 @@ struct HdPair{GLint source;HdBytes page;GLfloat params[4];};
 static std::unordered_map<GLint,HdPair> hd_pairs;
 static std::unordered_map<GLint,HdBytes> hd_last;
 static GLint hd_filter_program=0;static GLfloat hd_filter_colour[4]={1,1,1,1};static bool hd_redo=false;
+// Rebuilt lazily after Exit, when a replacement context can reuse the same names.
+static GLuint hd_refresh_fbo=0,hd_scratch=0;
+static PFNGLGENERATEMIPMAPPROC hd_levels=nullptr;
+static PFNGLGENERATEMIPMAPPROC mipmap_proc(){
+    if(!hd_levels)hd_levels=(PFNGLGENERATEMIPMAPPROC)wglGetProcAddress("glGenerateMipmap");
+    return hd_levels;
+}
 static double hd_now(){LARGE_INTEGER c,f;QueryPerformanceCounter(&c);QueryPerformanceFrequency(&f);return double(c.QuadPart)/double(f.QuadPart);}
 static void hd_open(){
     hd_state=0;
@@ -1016,12 +1026,86 @@ static int hd_analyse(const BYTE* page,size_t line,uint32_t* out,bool* few){
     }
     return pasted;
 }
+// At 4x scale a texel centre falls 1, 3, 5 or 7 eighths between source
+// centres. Keep the horizontal sum unrounded and reuse each row for all
+// four output rows. The largest intermediate is 255*8*8, so 16 bits suffice.
+// One source texel of padding on every side preserves cross-tile filtering.
+static void hd_stretch_tile(const BYTE* page,int tx,int ty,BYTE* hd){
+    static_assert(HS==4,"the eighth-texel weights depend on 4x scaling");
+    constexpr int side=HT*HS;
+#if defined(__SSE2__)
+    // Four adjacent output pixels use one source pair with weights 1,3,5,7.
+    // The first and last pairs contribute just two pixels to this tile.
+    struct Span{__m128i first,last,peak;};
+    Span rows[HT+2][HT+1];
+    const auto zero=_mm_setzero_si128();
+    const auto weights=_mm_setr_epi16(1,1,1,1,3,3,3,3);
+    for(int y=0;y<HT+2;++y){
+        const BYTE* line=page+std::clamp(ty*HT+y-1,0,255)*256*4;
+        for(int x=0;x<=HT;++x){
+            const int left=tx*HT+x-1;
+            const BYTE* a=line+std::max(0,left)*4;
+            const BYTE* b=line+std::min(255,left+1)*4;
+            int av,bv;memcpy(&av,a,4);memcpy(&bv,b,4);
+            const auto lo=_mm_unpacklo_epi8(_mm_set1_epi32(av),zero);
+            const auto hi=_mm_unpacklo_epi8(_mm_set1_epi32(bv),zero);
+            const auto delta=_mm_sub_epi16(hi,lo);
+            auto& span=rows[y][x];
+            span.first=_mm_add_epi16(_mm_slli_epi16(lo,3),_mm_mullo_epi16(delta,weights));
+            span.last=_mm_add_epi16(span.first,_mm_slli_epi16(delta,2));
+            span.peak=_mm_set1_epi32(int(uint32_t(std::max(a[3],b[3]))<<24));
+        }
+    }
+    for(int y=0;y<side;++y){
+        const int top=(y+2)/4;
+        const auto weight=_mm_set1_epi16(short((y+2)%4*2+1));
+        const auto blend=[&](__m128i a,__m128i b){
+            return _mm_srli_epi16(_mm_add_epi16(_mm_slli_epi16(a,3),_mm_mullo_epi16(_mm_sub_epi16(b,a),weight)),6);
+        };
+        BYTE* out=hd+((ty*side+y)*HD+tx*side)*4;
+        for(int x=0;x<=HT;++x){
+            const Span& a=rows[top][x];const Span& b=rows[top+1][x];
+            const auto pixels=_mm_packus_epi16(blend(a.first,b.first),blend(a.last,b.last));
+            // Preserve the game's outline rule: use peak alpha when twice
+            // the truncated interpolated alpha reaches it, zero otherwise.
+            const auto peak=_mm_max_epu8(a.peak,b.peak);
+            const auto mask=_mm_cmpeq_epi8(_mm_subs_epu8(peak,_mm_adds_epu8(pixels,pixels)),zero);
+            const auto result=_mm_or_si128(_mm_and_si128(pixels,_mm_set1_epi32(0xffffff)),_mm_and_si128(peak,mask));
+            if(!x)_mm_storel_epi64((__m128i*)out,_mm_srli_si128(result,8));
+            else if(x==HT)_mm_storel_epi64((__m128i*)(out+side*4-8),result);
+            else _mm_storeu_si128((__m128i*)(out+x*16-8),result);
+        }
+    }
+#else
+    struct Row{uint16_t colour[side*4];BYTE peak[side];};
+    Row rows[HT+2];
+    for(int y=0;y<HT+2;++y){
+        Row& r=rows[y];
+        const BYTE* line=page+std::clamp(ty*HT+y-1,0,255)*256*4;
+        for(int x=0;x<side;++x){
+            const int left=tx*HT+(x+2)/4-1,weight=(x+2)%4*2+1;
+            const BYTE* a=line+std::max(0,left)*4;
+            const BYTE* b=line+std::min(255,left+1)*4;
+            r.peak[x]=std::max(a[3],b[3]);
+            for(int k=0;k<4;++k)r.colour[x*4+k]=uint16_t(a[k]*(8-weight)+b[k]*weight);
+        }
+    }
+    for(int y=0;y<side;++y){
+        const int top=(y+2)/4,weight=(y+2)%4*2+1;
+        const Row& a=rows[top];const Row& b=rows[top+1];
+        BYTE* out=hd+((ty*side+y)*HD+tx*side)*4;
+        for(int k=0;k<side*4;++k)out[k]=BYTE((a.colour[k]*(8-weight)+b.colour[k]*weight)>>6);
+        for(int x=0;x<side;++x){
+            const BYTE most=std::max(a.peak[x],b.peak[x]);
+            BYTE& alpha=out[x*4+3];alpha=alpha*2>=most?most:0;
+        }
+    }
+#endif
+}
 // The page at four times the size: the pack's tiles where it has them, the page itself
 // stretched smoothly elsewhere. Transparency is the page's own, with a smooth outline.
 // only: the tiles to work out (all of them when null); the rest of hd is left as it is.
 static bool hd_assemble(const BYTE* page,const uint32_t* tiles,BYTE* hd,const bool* only=nullptr){
-    static int at0[HD],at1[HD],weight[HD];static bool tables=false;
-    if(!tables){tables=true;for(int i=0;i<HD;++i){const float s=(i+.5f)/HS-.5f;int a=int(floorf(s));weight[i]=int((s-a)*256+.5f);at0[i]=std::min(255,std::max(0,a));at1[i]=std::min(255,std::max(0,a+1));}}
     const int side=HT*HS;
     for(int i=0;i<HP*HP;++i){
         if(only&&!only[i])continue;
@@ -1036,16 +1120,7 @@ static bool hd_assemble(const BYTE* page,const uint32_t* tiles,BYTE* hd,const bo
                 continue;
             }
         }
-        for(int y=ty*side;y<(ty+1)*side;++y){
-            const BYTE* r0=page+size_t(at0[y])*256*4;const BYTE* r1=page+size_t(at1[y])*256*4;const int wy=weight[y];BYTE* o=hd+(size_t(y)*HD+tx*side)*4;
-            for(int x=tx*side;x<(tx+1)*side;++x,o+=4){
-                const BYTE* a=r0+at0[x]*4;const BYTE* b=r0+at1[x]*4;const BYTE* c=r1+at0[x]*4;const BYTE* d=r1+at1[x]*4;const int wx=weight[x];
-                const int alpha=((a[3]*(256-wx)+b[3]*wx)*(256-wy)+(c[3]*(256-wx)+d[3]*wx)*wy)>>16;
-                const int most=std::max(std::max(a[3],b[3]),std::max(c[3],d[3]));
-                o[3]=BYTE(alpha*2>=most?most:0);
-                if(!pasted)for(int k=0;k<3;++k)o[k]=BYTE(((a[k]*(256-wx)+b[k]*wx)*(256-wy)+(c[k]*(256-wx)+d[k]*wx)*wy)>>16);
-            }
-        }
+        hd_stretch_tile(page,tx,ty,hd);
     }
     // The pack's tiles, read in runs of neighbours in the file.
     struct Want{uint32_t data;int place;};Want wanted[HP*HP];int count=0;
@@ -1111,6 +1186,33 @@ static void hd_stale(GLuint name){if(!texture_cache.empty())texture_cache.erase(
 struct HdCached{GLuint texture;unsigned used;};
 static std::unordered_map<uint64_t,HdCached> hd_cache;static unsigned hd_clock=0,hd_hits=0,hd_same=0,hd_uploads=0,hd_readbacks=0,hd_respecified=0,hd_respecified_same=0,hd_deleted=0;static double hd_upload_seconds=0,hd_pass_seconds=0;
 static const size_t HD_CACHE=48;
+// The menu already retains a tightly packed copy of each complete upload.
+// Use it on cache misses rather than blocking the render thread on the GPU.
+// Subimages, copies, deletion and context replacement discard this snapshot.
+static unsigned hd_reused_uploads=0;
+static const std::vector<BYTE>* hd_uploaded_page(GLint source,uint64_t content){
+    const auto retained=hd_last.find(source);
+    if(retained==hd_last.end()||!retained->second||hd_pairs.count(source)||hd_targets.count(source))return nullptr;
+    GLint format=0;glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_INTERNAL_FORMAT,&format);
+    if(format!=GL_RGBA8&&format!=GL_RGBA&&format!=4)return nullptr;
+    const auto& bytes=*retained->second;
+    if(bytes.size()!=256*256*4||hd_content(bytes.data(),256*4)!=content)return nullptr;
+    ++hd_reused_uploads;return &bytes;
+}
+static bool hd_read_page(BYTE* page){
+    GLint w=0,h=0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&w);glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&h);
+    if(w!=256||h!=256)return false;
+    GLint row=0,align=4,rows=0,pixels=0;
+    glGetIntegerv(GL_PACK_ROW_LENGTH,&row);glGetIntegerv(GL_PACK_ALIGNMENT,&align);
+    glGetIntegerv(GL_PACK_SKIP_ROWS,&rows);glGetIntegerv(GL_PACK_SKIP_PIXELS,&pixels);
+    glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_ALIGNMENT,4);
+    glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+    glGetTexImage(GL_TEXTURE_2D,0,GL_BGRA,GL_UNSIGNED_BYTE,page);++hd_readbacks;
+    glPixelStorei(GL_PACK_ROW_LENGTH,row);glPixelStorei(GL_PACK_ALIGNMENT,align);
+    glPixelStorei(GL_PACK_SKIP_ROWS,rows);glPixelStorei(GL_PACK_SKIP_PIXELS,pixels);
+    return true;
+}
 static GLuint hd_keep(uint64_t content,const BYTE* hd){
     GLuint texture=0;
     if(hd_cache.size()>=HD_CACHE){
@@ -1131,26 +1233,22 @@ static GLuint hd_keep(uint64_t content,const BYTE* hd){
 // then only the tiles that changed, and their neighbours, are worked out again. The game also deletes such a page and
 // makes it anew several times a second, so a copy belongs to the tiles it holds, not to the texture it was made from.
 // Leaves the copy bound; 0 when there is none.
-struct HdDirect{GLuint texture;unsigned used;uint64_t content;bool levels;uint32_t tiles[HP*HP];std::vector<BYTE> page,fresh;uint64_t fresh_content;};
+struct HdDirect{GLuint texture;unsigned used;uint64_t content;bool levels;uint32_t tiles[HP*HP];std::vector<BYTE> page;};
 static std::unordered_map<uint64_t,HdDirect> hd_direct;static const size_t HD_DIRECT=8;static unsigned hd_direct_made=0,hd_direct_updates=0,hd_direct_tiles=0;
-static GLuint hd_direct_page(const HdKnown* info){
+#include "hd_regions.h"
+static unsigned hd_direct_regions=0;
+static GLuint hd_direct_page(GLint source,const HdKnown* info){
     auto kept=hd_direct.find(info->layout);
     if(kept!=hd_direct.end()&&kept->second.content==info->content){kept->second.used=++hd_clock;glBindTexture(GL_TEXTURE_2D,kept->second.texture);return kept->second.texture;}
     GLint pbo=0,pack=0;glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&pbo);glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pack);if(pbo||pack)return 0;
-    static std::vector<BYTE> page(256*256*4),hd(size_t(HD)*HD*4);
-    GLint w=0,h=0,row=0,align=4,skip_rows=0,skip_pixels=0,magnify=GL_LINEAR,wrap_s=0x812F,wrap_t=0x812F;
-    if(kept!=hd_direct.end()&&kept->second.fresh_content==info->content&&kept->second.fresh.size()==page.size())page=kept->second.fresh;   // as the game uploaded it
-    else{
-        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&w);glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&h);if(w!=256||h!=256)return 0;
-        glGetIntegerv(GL_PACK_ROW_LENGTH,&row);glGetIntegerv(GL_PACK_ALIGNMENT,&align);glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_ALIGNMENT,4);
-        glGetTexImage(GL_TEXTURE_2D,0,0x80E1,GL_UNSIGNED_BYTE,page.data());++hd_readbacks;
-        glPixelStorei(GL_PACK_ROW_LENGTH,row);glPixelStorei(GL_PACK_ALIGNMENT,align);
-        // The page may have changed since it was looked at: only the page the tiles were found in is given them.
-        if(hd_content(page.data(),256*4)!=info->content)return 0;
-    }
+    static std::vector<BYTE> readback(256*256*4),hd(size_t(HD)*HD*4);
+    GLint row=0,align=4,skip_rows=0,skip_pixels=0,magnify=GL_LINEAR,wrap_s=0x812F,wrap_t=0x812F;
+    const auto* retained=hd_uploaded_page(source,info->content);
+    if(!retained&&(!hd_read_page(readback.data())||hd_content(readback.data(),256*4)!=info->content))return 0;
+    const auto& page=retained?*retained:readback;
     glGetIntegerv(GL_UNPACK_ROW_LENGTH,&row);glGetIntegerv(GL_UNPACK_ALIGNMENT,&align);glGetIntegerv(GL_UNPACK_SKIP_ROWS,&skip_rows);glGetIntegerv(GL_UNPACK_SKIP_PIXELS,&skip_pixels);
     const auto unpack=[&](GLint r,GLint a,GLint sr,GLint sp){glPixelStorei(GL_UNPACK_ROW_LENGTH,r);glPixelStorei(GL_UNPACK_ALIGNMENT,a);glPixelStorei(GL_UNPACK_SKIP_ROWS,sr);glPixelStorei(GL_UNPACK_SKIP_PIXELS,sp);};
-    static const auto levels=(void(APIENTRY*)(GLenum))wglGetProcAddress("glGenerateMipmap");
+    const auto levels=mipmap_proc();
     const int side=HT*HS;
     if(kept!=hd_direct.end()&&!memcmp(kept->second.tiles,info->tiles,sizeof(info->tiles))){
         // The same tiles of the pack in the same places: only what the game wrote since.
@@ -1162,13 +1260,16 @@ static GLuint hd_direct_page(const HdKnown* info){
         }
         if(!hd_assemble(page.data(),info->tiles,hd.data(),only))return 0;
         glBindTexture(GL_TEXTURE_2D,kept->second.texture);unpack(HD,4,0,0);
-        for(int i=0;i<HP*HP;++i)if(only[i]){
-            real_tex_subimage(GL_TEXTURE_2D,0,(i%HP)*side,(i/HP)*side,side,side,0x80E1,GL_UNSIGNED_BYTE,hd.data()+(size_t(i/HP)*side*HD+size_t(i%HP)*side)*4);++changed;
-        }
+        upload_regions<HP>(only,[&](int x,int y,int width,int height){
+            real_tex_subimage(GL_TEXTURE_2D,0,x*side,y*side,width*side,height*side,0x80E1,GL_UNSIGNED_BYTE,
+                              hd.data()+(size_t(y)*side*HD+size_t(x)*side)*4);
+            changed+=width*height;
+            ++hd_direct_regions;
+        });
         unpack(row,align,skip_rows,skip_pixels);
         if(changed){hd_stale(kept->second.texture);if(kept->second.levels)levels(GL_TEXTURE_2D);}
         kept->second.page=page;kept->second.content=info->content;kept->second.used=++hd_clock;hd_direct_tiles+=changed;
-        if(!(++hd_direct_updates%500)){char line[160];snprintf(line,sizeof(line),"texture hd: %u sharp copies of pages the game draws straight from, brought up to date %u times, %u tiles in all\n",hd_direct_made,hd_direct_updates,hd_direct_tiles);log(line);}
+        if(!(++hd_direct_updates%500)){char line[160];snprintf(line,sizeof(line),"texture hd: %u direct pages, %u updates, %u tiles in %u uploads\n",hd_direct_made,hd_direct_updates,hd_direct_tiles,hd_direct_regions);log(line);}
         return kept->second.texture;
     }
     if(!hd_assemble(page.data(),info->tiles,hd.data()))return 0;
@@ -1183,7 +1284,7 @@ static GLuint hd_direct_page(const HdKnown* info){
         glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,magnify);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,magnify);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,wrap_s);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,wrap_t);
-        kept=hd_direct.emplace(info->layout,HdDirect{texture,0,0,false,{},{},{},0}).first;++hd_direct_made;
+        kept=hd_direct.emplace(info->layout,HdDirect{texture,0,0,false,{},{}}).first;++hd_direct_made;
     }
     hd_stale(texture);glBindTexture(GL_TEXTURE_2D,texture);unpack(0,4,0,0);
     mod_tex_image(GL_TEXTURE_2D,0,GL_RGBA8,HD,HD,0,0x80E1,GL_UNSIGNED_BYTE,hd.data());
@@ -1240,42 +1341,40 @@ static void forget(GLint id){
     if(!hd_pairs.empty())hd_pairs.erase(id);
     if(!hd_last.empty())hd_last.erase(id);
 }
-static void context_lost(){hd_cache.clear();hd_direct.clear();hd_tiles.clear();hd_flip=-1;hd_targets.clear();hd_known.clear();hd_pairs.clear();hd_last.clear();hd_filter_program=0;forget_parts();bg::context_lost();}
+static void context_lost(){
+    hd_cache.clear();hd_direct.clear();hd_tiles.clear();hd_targets.clear();hd_known.clear();hd_pairs.clear();hd_last.clear();
+    hd_refresh_fbo=hd_scratch=0;hd_levels=nullptr;hd_filter_program=0;hd_flip=-1;hd_redo=false;
+    std::fill_n(hd_filter_colour,4,1.f);
+    forget_parts();bg::context_lost();
+}
 static void uploaded(GLenum target,GLint level,GLsizei w,GLsizei h,GLenum format,GLenum type,const void* data){
     hd_sync();
-    if(target==GL_TEXTURE_2D&&!level&&hd_pack_installed.load(std::memory_order_relaxed)){
-        GLint written=0,buffer=0,length=0,aligned=4,rows=0,pixels=0;written=active_binding();
-        buffer=unpack_value(GL_PIXEL_UNPACK_BUFFER_BINDING);length=unpack_value(GL_UNPACK_ROW_LENGTH);aligned=unpack_value(GL_UNPACK_ALIGNMENT);
-        rows=unpack_value(GL_UNPACK_SKIP_ROWS);pixels=unpack_value(GL_UNPACK_SKIP_PIXELS);
-        bg::touched(written);
-        if(w!=256||h!=256||format!=0x80E1||type!=GL_UNSIGNED_BYTE||!data||buffer||rows||pixels){hd_last.erase(written);if(!bg::known.empty())bg::known.erase(written);}
-        else{
-            HdBytes& kept=hd_last[written];if(!kept||kept.use_count()>1)kept=std::make_shared<std::vector<BYTE>>(256*256*4);
-            const size_t each=(size_t(length?length:w)*4+aligned-1)/aligned*aligned;
-            for(int y=0;y<256;++y)memcpy(kept->data()+size_t(y)*256*4,(const BYTE*)data+size_t(y)*each,256*4);
-        }
-    }
+    if(target!=GL_TEXTURE_2D||level)return;
     if(hd_state<0)hd_open();
-    if(hd_state<=0||target!=GL_TEXTURE_2D||level)return;
+    const bool installed=hd_pack_installed.load(std::memory_order_relaxed);
+    if(hd_state<=0&&!installed)return;
     const GLint id=active_binding();
-    if(w!=256||h!=256||format!=0x80E1||type!=GL_UNSIGNED_BYTE||!data){hd_known.erase(id);return;}
-    GLint pbo=0,row=0,align=4,skip_rows=0,skip_pixels=0;
-    pbo=unpack_value(GL_PIXEL_UNPACK_BUFFER_BINDING);row=unpack_value(GL_UNPACK_ROW_LENGTH);align=unpack_value(GL_UNPACK_ALIGNMENT);
-    skip_rows=unpack_value(GL_UNPACK_SKIP_ROWS);skip_pixels=unpack_value(GL_UNPACK_SKIP_PIXELS);
-    if(pbo||skip_rows||skip_pixels){hd_known.erase(id);return;}
+    if(installed)bg::touched(id);
+    if(w!=256||h!=256||format!=GL_BGRA||type!=GL_UNSIGNED_BYTE||!data||
+       unpack_value(GL_PIXEL_UNPACK_BUFFER_BINDING)||unpack_value(GL_UNPACK_SKIP_ROWS)||unpack_value(GL_UNPACK_SKIP_PIXELS)){
+        hd_known.erase(id);hd_last.erase(id);bg::known.erase(id);return;
+    }
+    const GLint row=unpack_value(GL_UNPACK_ROW_LENGTH),align=unpack_value(GL_UNPACK_ALIGNMENT);
     const size_t line=(size_t(row?row:w)*4+align-1)/align*align;
     const double began=hd_now();++hd_uploads;
-    const HdKnown* info=hd_look((const BYTE*)data,line);hd_known[id]=info;
-    // A page that has a sharp copy of its own: its bytes are kept at hand, so bringing the copy up to date
-    // does not have to read the page back from the card.
-    if(info&&!hd_direct.empty()){
-        const auto kept=hd_direct.find(info->layout);
-        if(kept!=hd_direct.end()&&kept->second.content!=info->content&&kept->second.fresh_content!=info->content){
-            kept->second.fresh.resize(256*256*4);
-            for(int y=0;y<256;++y)memcpy(&kept->second.fresh[size_t(y)*256*4],(const BYTE*)data+size_t(y)*line,256*4);
-            kept->second.fresh_content=info->content;
+    const HdKnown* info=hd_state>0?hd_look((const BYTE*)data,line):nullptr;
+    if(installed){
+        // This texture is often uploaded unchanged on successive world frames.
+        // Keep immutable snapshots already shared with previous filter targets.
+        const auto prior=hd_known.find(id);
+        HdBytes& kept=hd_last[id];
+        if(!kept||!info||prior==hd_known.end()||prior->second!=info){
+            if(!kept||kept.use_count()>1)kept=std::make_shared<std::vector<BYTE>>(256*256*4);
+            if(line==256*4)memcpy(kept->data(),data,kept->size());
+            else for(int y=0;y<256;++y)memcpy(kept->data()+size_t(y)*256*4,(const BYTE*)data+size_t(y)*line,256*4);
         }
     }
+    if(info)hd_known[id]=info;
     hd_upload_seconds+=hd_now()-began;
 }
 // A part written over a page: what it holds is no longer known, the filter pass reads it back.
@@ -1308,9 +1407,9 @@ struct FilterPass{
         if(!program||!native_texture_filter(program))return;
         const double began=hd_now();++hd_passes;
         struct Timed{double began;~Timed(){hd_pass_seconds+=hd_now()-began;}}timed{began};
-        if(!(hd_passes%20000)){char t[260];snprintf(t,sizeof(t),"texture hd work: %u passes %.0f ms in all, %u uploads looked at %.0f ms (%u different pages), %u pages read back, targets given a new image %u (%u of them the same empty one), deleted %u\n",
-            hd_passes,hd_pass_seconds*1000,hd_uploads,hd_upload_seconds*1000,hd_analysed,hd_readbacks,hd_respecified,hd_respecified_same,hd_deleted);log(t);}
-        GLint fbo=0,attachment=0,pbo=0,pack=0,w=0,h=0;
+        if(!(hd_passes%20000)){char t[300];snprintf(t,sizeof(t),"texture hd work: %u passes %.0f ms in all, %u uploads looked at %.0f ms (%u different pages), %u pages read back, %u uploads reused, targets given a new image %u (%u of them the same empty one), deleted %u\n",
+            hd_passes,hd_pass_seconds*1000,hd_uploads,hd_upload_seconds*1000,hd_analysed,hd_readbacks,hd_reused_uploads,hd_respecified,hd_respecified_same,hd_deleted);log(t);}
+        GLint fbo=0,attachment=0,pbo=0,pack=0;
         const FilterInputs& inputs=filter_inputs(GLuint(program));const GLint tex=inputs.tex,where=inputs.params;if(tex<0||where<0)return;
         pGetUniformiv(program,tex,&unit);if(unit<0||unit>=4)return;
         active=tracked_active_texture();pActiveTexture(GL_TEXTURE0+unit);source=active_binding();
@@ -1332,18 +1431,10 @@ struct FilterPass{
         if(pbo||pack){pActiveTexture(active);return;}
         static std::vector<BYTE> page(256*256*4),hd(size_t(HD)*HD*4);int pasted=0;uint64_t content=0;bool have_page=false;
         const HdKnown* info=known!=hd_known.end()?known->second:nullptr;
-        const auto read_page=[&]{
-            GLint row=0,align=4;glGetIntegerv(GL_PACK_ROW_LENGTH,&row);glGetIntegerv(GL_PACK_ALIGNMENT,&align);
-            glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_ALIGNMENT,4);
-            glBindTexture(GL_TEXTURE_2D,source);glGetTexImage(GL_TEXTURE_2D,0,0x80E1,GL_UNSIGNED_BYTE,page.data());++hd_readbacks;
-            glPixelStorei(GL_PACK_ROW_LENGTH,row);glPixelStorei(GL_PACK_ALIGNMENT,align);have_page=true;
-        };
         if(!info&&source>0&&hd_state>0){
             // A page changed after its upload, or uploaded before the pack was open: it is read back.
-            glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&w);glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&h);
-            if(w==256&&h==256){
-                read_page();info=hd_look(page.data(),256*4);hd_known[source]=info;
-            }
+            have_page=hd_read_page(page.data());
+            if(have_page){info=hd_look(page.data(),256*4);hd_known[source]=info;}
         }
         if(info){pasted=info->pasted;content=info->content;}
         fbo=bound_framebuffer(GL_DRAW_FRAMEBUFFER_BINDING);
@@ -1373,8 +1464,9 @@ struct FilterPass{
             const auto kept=hd_cache.find(content);
             if(kept!=hd_cache.end()){ready=kept->second.texture;kept->second.used=++hd_clock;++hd_hits;}
             else{
-                if(!have_page)read_page();
-                if(!hd_assemble(page.data(),info->tiles,hd.data()))sharp=false;
+                const auto* retained=have_page?nullptr:hd_uploaded_page(source,content);
+                if(!retained&&!have_page)have_page=hd_read_page(page.data());
+                sharp=(retained||have_page)&&hd_assemble(retained?retained->data():page.data(),info->tiles,hd.data());
             }
         }
         if(!sharp){
@@ -1518,7 +1610,7 @@ struct DirectPage{
         // A page of the field's background has its own sharp copy, with the colours the game has in it now.
         if(background&&bg::page(bound)){on=true;return;}
         if(!pack){source=0;return;}
-        if(hd_direct_page(known->second))on=true;else glBindTexture(GL_TEXTURE_2D,source);
+        if(hd_direct_page(source,known->second))on=true;else glBindTexture(GL_TEXTURE_2D,source);
     }
     ~DirectPage(){if(on)glBindTexture(GL_TEXTURE_2D,source);}
     DirectPage(const DirectPage&)=delete;DirectPage& operator=(const DirectPage&)=delete;
@@ -1697,8 +1789,8 @@ static void hd_again_pages(){
     glGetIntegerv(GL_UNPACK_ROW_LENGTH,&row);glGetIntegerv(GL_UNPACK_ALIGNMENT,&align);glGetIntegerv(GL_PACK_ROW_LENGTH,&pack_row);glGetIntegerv(GL_PACK_ALIGNMENT,&pack_align);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_ALIGNMENT,4);glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_ALIGNMENT,4);
-    static GLuint fbo=0;if(!fbo)pGenFramebuffers(1,&fbo);
-    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);pUseProgram(program);pActiveTexture(GL_TEXTURE0+unit);pGetUniformfv(program,where,old);
+    if(!hd_refresh_fbo)pGenFramebuffers(1,&hd_refresh_fbo);
+    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,hd_refresh_fbo);pUseProgram(program);pActiveTexture(GL_TEXTURE0+unit);pGetUniformfv(program,where,old);
     glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);glDisable(GL_ALPHA_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glDepthMask(GL_FALSE);
     const float u0=hd_flip&1?1.f:0.f,v0=hd_flip&2?1.f:0.f;
@@ -1708,8 +1800,8 @@ static void hd_again_pages(){
         glEnd();
     };
     // The page goes into a texture of the mod's own, sampled the way the game samples the one it uploads pages into.
-    static GLuint scratch=0;static std::vector<BYTE> hd(size_t(HD)*HD*4);
-    if(!scratch){glGenTextures(1,&scratch);glBindTexture(GL_TEXTURE_2D,scratch);mod_tex_image(GL_TEXTURE_2D,0,GL_RGBA8,256,256,0,0x80E1,GL_UNSIGNED_BYTE,nullptr);}
+    static std::vector<BYTE> hd(size_t(HD)*HD*4);
+    if(!hd_scratch){glGenTextures(1,&hd_scratch);glBindTexture(GL_TEXTURE_2D,hd_scratch);mod_tex_image(GL_TEXTURE_2D,0,GL_RGBA8,256,256,0,0x80E1,GL_UNSIGNED_BYTE,nullptr);}
     unsigned sharpened=0,patched=0,restored=0,stale=0,gone=0,other=0,plain=0;
     for(auto& entry:hd_pairs){
         const GLint target=entry.first;const HdPair& pair=entry.second;
@@ -1754,7 +1846,7 @@ static void hd_again_pages(){
                 glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,&sampling[2]);glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,&sampling[3]);
                 if(sampling[0]!=GL_NEAREST&&sampling[0]!=GL_LINEAR)sampling[0]=GL_LINEAR;      // the mod's texture has one level
             }
-            glBindTexture(GL_TEXTURE_2D,scratch);
+            glBindTexture(GL_TEXTURE_2D,hd_scratch);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,sampling[0]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,sampling[1]);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,sampling[2]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,sampling[3]);
             real_tex_subimage(GL_TEXTURE_2D,0,0,0,256,256,0x80E1,GL_UNSIGNED_BYTE,page);
@@ -3344,7 +3436,7 @@ static bool begin_retro_frame(HDC handle,int& w,int& h,unsigned* drawn_notice=nu
     const bool panel=retro_panel::is_open();
     if(!panel){
         incident_frame::invalidate();
-        incident_history::recent.observe(GetTickCount64());
+        incident_history::recent.observe(GetTickCount64(),now());
     }
 #ifdef GEO_NATIVE_CAPTURE
     const bool picker=!panel&&triad_menu::visible();
@@ -4752,6 +4844,12 @@ static void forget_deleted_context(){
     engine_rate::quick_rematch::match={};
     retro_panel::rematch_capture=false;
     engine_rate::last_hand::reset_picker();
+    // In-game Exit can recycle the same field addresses in a new session.
+    engine_rate::steps_halved=false;
+    std::fill_n(engine_rate::script_after,32,engine_rate::ScriptPose{});
+    engine_rate::field_dialogue::clear();
+    engine_rate::world_pacing={};
+    engine_rate::train::ready=false;
 #endif
     fps_counter::forget();
     atlas_detail_texture=0;atlas_allocation_attempted=false;native_atlas_view=unread_atlas_view;deck_world={};world_state::state={};world_state::tracking=false;

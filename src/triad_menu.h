@@ -67,6 +67,6 @@ static void draw(int w,int h){
         if(!retro_panel_draw::upload(hand_tile,canvas))return;
         previous=choice.hand;manual=choice.manual;
     }
-    if(center(hand_tile,w,h))choice.shown=true;
+    if(center(hand_tile,w,h))picker::presented();
 }
 }

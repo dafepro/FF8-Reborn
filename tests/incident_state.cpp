@@ -77,6 +77,10 @@ int main(){
     rate::train::enabled=true;rate::train::cars.route=4;rate::train::blends=16;
     report=incident_state::snapshot();
     assert(has("World vehicle=20 train_interpolation=1 rail=4 blends=16 cuts=0")&&has("world_stage=2")&&!has("actor="));
+    rate::world_pacing.reduced=true;
+    report=incident_state::snapshot();
+    assert(has("adaptive_30=1")&&has("world_stage=0")&&has("train_interpolation=0"));
+    rate::world_pacing={};
     rate::train_ride=rate::train::enabled=false;
     current.mode=1;engine_layout=&engine_layouts[1];
     put<uint16_t>(engine_layout->field,1);

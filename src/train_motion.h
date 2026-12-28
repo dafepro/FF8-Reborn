@@ -114,14 +114,20 @@ static void hold_clock(){
         if(clock&&uint16_t(*clock-clock_before)==1)*clock=clock_before;
     }
 }
-static void repaint(void* cpu){
+static bool valid_cpu(void* cpu){
+#ifdef GEO_TEST
+    if(!engine)return true;
+#endif
+    return cpu==(BYTE*)engine+cpu_rva;
+}
+static bool repaint(void* cpu){
     // Use the engine's own projector for wrapping, slopes, car angles and
     // visibility. Its geometry helpers also access the global CPU and x87
     // stack directly. Preserve that block and use the free stack below SP.
     const uint32_t sp=((uint32_t*)cpu)[0x2c/4];
-    if(sp<0x200||!native_pose::writable_guest(sp-0x200,4))return;
+    if(!valid_cpu(cpu)||sp<0x200||!native_pose::writable_guest(sp-0x200,4))return false;
     auto* arg=(uint32_t*)native_pose::writable_guest(sp-4,4);
-    if(!arg)return;
+    if(!arg)return false;
     BYTE saved[0x100];
     memcpy(saved,cpu,sizeof(saved));
     *arg=cars.desc;
@@ -129,13 +135,16 @@ static void repaint(void* cpu){
     project(cpu);
     memcpy(cpu,saved,sizeof(saved));
     if(inserted)++blends;
+    return true;
 }
 static void after_route(void* cpu,bool captured){
     if(captured&&same_train()&&end.read(cars)&&half.middle(cars,start,end)&&show(start)){
-        repaint(cpu);
+        // Only follow the midpoint if the preceding frame actually showed
+        // the start. Otherwise the camera would step back from the endpoint.
+        ready=repaint(cpu);
         restore();
-        ready=true;
-    }else ++cuts;
+    }else ready=false;
+    if(!ready)++cuts;
 }
 static void between(void* cpu){
     hold_clock();

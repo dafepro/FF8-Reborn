@@ -7,6 +7,39 @@ using namespace geo;
 using namespace retro_panel;
 namespace ui=retro_panel_draw;
 
+static void optional_gameplay(const wchar_t* path,RetroSettings& s){
+    namespace rate=engine_rate;
+    using Site=rate::Site;
+    const struct {Row id;Site site;} features[]={
+        {ReuseHand,rate::last_hand::site},{QuickRematch,rate::quick_rematch::site},
+        {Draw100,rate::battle_qol::draw_site},{GfAp,rate::battle_qol::ap_site}
+    };
+    // A mismatched call must never be redirected. A redirect failure also
+    // leaves every other feature and frame rate control available.
+    for(auto& feature:features)for(bool mismatch:{true,false}){
+        unsigned attempts=0;
+        rate::install_gameplay([&](const Site& site){return !mismatch||site.call!=feature.site.call;},
+            [&](const Site& site){++attempts;return site.call!=feature.site.call;});
+        assert(attempts==std::size(features)-mismatch);
+        assert(editable(s,FPS)&&section_count()==4);
+        for(auto id:gameplay_order)assert(editable(s,id)==(id!=feature.id));
+        row=feature.id;handle_key(VK_RETURN,path,s); // A stale selection cannot alter saved options.
+        assert(display_settings.reuse_hand&&display_settings.quick_rematch&&display_settings.draw_100&&
+               display_settings.ap_multiplier==2);
+    }
+    const auto no=[](const Site&){return false;};
+    const auto yes=[](const Site&){return true;};
+    rate::install_gameplay(no,yes);
+    row=QuickRewards;handle_key(VK_DOWN,path,s);
+    assert(row==TargetLevel);
+    Pad pad;
+    pad_input(pad,0,XINPUT_GAMEPAD_DPAD_UP,1,path,s);
+    pad_input(pad,0,0,2,path,s);
+    assert(row==QuickRewards);
+    rate::install_gameplay(yes,yes);
+    for(auto id:gameplay_order)assert(editable(s,id));
+}
+
 int main(){
     wchar_t folder[MAX_PATH],path[MAX_PATH];
     assert(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"f8q",0,path));
@@ -32,6 +65,7 @@ int main(){
     assert(section_count()==4);
     change_section(1);key(VK_RETURN);
     assert(page==Section::Gameplay&&row==QuickRewards);
+    optional_gameplay(path,s);
     key(VK_RETURN);
     assert(!display_settings.quick_rewards&&saved()==0&&!dirty);
     display_settings.quick_rewards=true;
@@ -106,6 +140,10 @@ int main(){
             for(auto ch:std::wstring(localized))assert(ui::glyph(ch).code==ch);
         }
         for(auto name:{L"Memory",L"Manual"})assert(ui::text_width(menu_locale::text(name))<=87);
+        const auto unavailable=menu_locale::text(L"Unavailable");
+        for(auto ch:std::wstring(unavailable))assert(ui::glyph(ch).code==ch);
+        for(auto title:{L"Hand selection",L"Quick rematch",L"Draw to 100",L"GF ability points"})
+            assert(ui::text_width(menu_locale::text(title))+5+ui::text_width(unavailable)<=ui::display_width-9-ui::left);
         assert(ui::text_width(menu_locale::text(L"Choose hand"))<=103);
         for(auto option:gameplay_order){
             const auto help=ui::help(option,s,update_idle,false,L"");

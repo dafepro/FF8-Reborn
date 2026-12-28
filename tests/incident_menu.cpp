@@ -12,11 +12,16 @@ int main(){
         state_frame=i;
         current.mode=1;
         current.travel=i==185?Frame::Travel::fade:Frame::Travel::none;
-        history.observe(i*16);
+        history.observe(i*16,1.+i/60.);
     }
     const auto changes=history.describe(190*16);
     assert(history.count==180&&changes.find("80 185 1 1 2 ")!=std::string::npos);
     assert(changes.find("64 186 1 1 0 ")!=std::string::npos);
+    assert(changes.find("179 intervals, 60.0 FPS, worst 16.67 ms, 0 over 20 ms")!=std::string::npos);
+    state_frame=500;history.observe(3100,5.);
+    state_frame=501;history.observe(3140,5.04);
+    assert(history.describe(3150).find("worst 40.00 ms, 1 over 20 ms")!=std::string::npos);
+    assert(history.describe(8000).find("Recent timing")==std::string::npos);
     assert(history.describe(8000).find("185 ")==std::string::npos);
     for(int height:{480,720,800,1080,2160})for(int zoom:{70,100,130,150}){
         display_settings.menu_scale=zoom;

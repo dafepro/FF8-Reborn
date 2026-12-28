@@ -338,6 +338,7 @@ static void draw_gameplay(Canvas& c,int selected,int footer){
         default:continue;
         }
         const bool active=editable(s.retro,id);
+        if(missing_gameplay_hook[id])value=menu_locale::text(L"Unavailable");
         row_label(c,id,selected,first_y+(i-start)*display_row,display_row,menu_locale::text(names[i]),
                   value.c_str(),display_width-9,active?ink:muted,active?mint:muted,id==TargetCard?6:0);
     }

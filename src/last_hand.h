@@ -21,6 +21,7 @@ struct Memory {
 static Memory memory;
 
 static bool menu_open(){return memory.phase==Phase::menu;}
+static void presented(){memory.shown=true;memory.unseen=0;}
 static void reset_picker(){
     memory.phase=Phase::ready;
     memory.manual=memory.shown=false;
@@ -28,6 +29,9 @@ static void reset_picker(){
 }
 static void tick(int mode){
     if(mode!=8||!enabled||!display_settings.engine_ready||!display_settings.reuse_hand)reset_picker();
+    // Called before drawing each swap. Only a successful blit can arm the
+    // next input, even if the old tile survived a resize or menu overlay.
+    else memory.shown=false;
 }
 
 static uint32_t word(const BYTE* p){
@@ -76,16 +80,25 @@ static void consume(BYTE* input){
 }
 static void prompt(BYTE* input){
     const unsigned pressed=input[0]|(unsigned(input[1])<<8);
-    if(!memory.shown&&!retro_panel::is_open()&&++memory.unseen>8){
-        // If the overlay could not be displayed, leave the native picker usable.
+    if(retro_panel::is_open()){
+        memory.shown=false;
+        consume(input);return;
+    }
+    // Multiple logic ticks can run between swaps. Give transient draw
+    // failures time to recover, but never trap input behind a lost overlay.
+    if(++memory.unseen>8){
         memory.phase=Phase::manual;
+        memory.shown=false;
         return;
     }
     consume(input);
-    if(!memory.shown||retro_panel::is_open())return;
+    if(!memory.shown)return;
     if(pressed&cancel)memory.phase=Phase::manual;
     else if(pressed&confirm)memory.phase=memory.manual?Phase::manual:Phase::filling;
-    else if(pressed&directions)memory.manual=!memory.manual;
+    else if(pressed&directions){
+        memory.manual=!memory.manual;
+        memory.shown=false; // Wait for the new cursor position before accepting.
+    }
 }
 
 static bool pick(void* cpu,const BYTE* picks,unsigned selected,BYTE* input){

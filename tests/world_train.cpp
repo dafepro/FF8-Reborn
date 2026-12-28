@@ -80,6 +80,57 @@ static void native_tick(){
     assert(rate::world_stage_now()==0);
     assert(call(rate::world_limiter)==waits+1&&limits==waits+1&&!rate::sub);
 }
+static void work(int frames,double ms){
+    auto& p=rate::world_pacing;
+    if(!p.released)p.released=1.;
+    for(int n=0;n<frames;++n){
+        const double time=ms*.001;
+        p.sample(p.released+time,p.released+std::max(time,p.reduced?1./30.:1./60.));
+    }
+}
+static void pacing(){
+    auto& p=rate::world_pacing;
+    rate::loop=rate::world_loop;
+    rate::phase=rate::sub=0;
+    begin(0,2);
+    work(240,16.6);begin(0,2);
+    work(1,75);work(23,14);begin(0,2); // a lone hitch
+    work(23,25);work(1,150);begin(0,2); // a pause discards the window
+    for(int i=0;i<24;++i)work(1,i%5==0?33:16);
+    assert(p.pending);
+    rate::sub=1;begin(0,2);assert(p.pending); // finish midpoint
+    rate::sub=0;rate::world_frames_held=7;
+    begin(0,0);
+    assert(p.reduced&&!p.pending&&rate::rate==60&&rate::world_stage==2);
+    assert(call(rate::world_frames)==1227);
+    motion(true);
+    const auto before=roaming;
+    for(unsigned i=0;i<30;++i){
+        assert(call(rate::sites::hook<0>)==before+i+1);
+        rate::enter(rate::world_loop,1);
+    }
+    work(72,18);begin(0,0); // too slow for recovery
+    // A display-paced 60 Hz swap can take a whole refresh plus jitter.
+    work(35,16.72);begin(0,0);work(1,16.72);begin(0,2);
+    assert(!p.reduced&&!rate::sub&&call(rate::world_frames)==1227);
+    rate::world_frames_held=0;
+    for(int setting:{30,0,60}){
+        work(24,25);begin(0,0);assert(p.reduced);
+        if(setting==60){
+            rate::lend(true);begin(0,0);
+            rate::last_tick=rate::deadline=rate::paced_at=2;
+            call(rate::world_limiter);
+            assert(!rate::phase&&!rate::sub&&!rate::last_tick&&!rate::deadline&&!rate::paced_at);
+            rate::lend(false);
+        }
+        else {rate::select(setting);begin(0,0);rate::select(60);}
+        begin(0,2);
+        assert(!p.reduced&&!p.pending&&!p.released);
+        rate::enter(rate::world_loop,2);
+        assert(rate::sub==1);
+        rate::enter(rate::world_loop,2);
+    }
+}
 // Unknown route layouts must still receive the complete 30 Hz update.
 static int32_t target=0;
 static void __cdecl follow(void* cpu){
@@ -114,7 +165,7 @@ static int car_count;
 static int step=0,script_seek=0;
 static int32_t view,drawn;
 static int64_t fraction;
-static bool bypass=false;
+static bool bypass=false,missing_stack=false;
 static int64_t __stdcall divide(int64_t a,int64_t b){return a/b;}
 static void __cdecl project(void* cpu){
     auto* r=(uint32_t*)cpu;
@@ -136,6 +187,7 @@ static void __cdecl simulate(void* cpu){
         cell<int32_t>(addr)+=step;cell<int32_t>(addr+4)-=step;
         ++cell<int32_t>(addr+0x20); // independent route progress
     }
+    drawn=cell<int32_t>(followed);
     result(cpu,++roaming);
 }
 static void __cdecl ride(void* cpu){
@@ -147,9 +199,10 @@ static void __cdecl ride(void* cpu){
     if(script_seek)frame=uint16_t(script_seek);
     else ++frame;
     if(!bypass){
-        uint32_t regs[64]{};regs[0x2c/4]=stack;regs[1]=99;
+        const uint32_t sp=missing_stack?0:stack;
+        uint32_t regs[64]{};regs[0x2c/4]=sp;regs[1]=99;
         rate::sites::hook<0>(regs);
-        assert(regs[0]==roaming&&regs[1]==99&&regs[0x2c/4]==stack+4);
+        assert(regs[0]==roaming&&regs[1]==99&&regs[0x2c/4]==sp+4);
     }
     result(cpu,42);
 }
@@ -195,21 +248,39 @@ static void timber_ride(BYTE route,int length){
         assert(cell<int32_t>(rate::world_values[2].address)==-expected);
         assert(frame==(tick+2)/2&&fraction==tick*16);
         assert(roaming==count+frame&&projects==draws+tick+1&&cell<int32_t>(followed+0x20)==frame);
+        assert(rail::ready==!(tick&1));
     }
     assert(rail::blends==80&&rail::cuts==0);
+    missing_stack=true;step=20;begin(20,2);ride_tick();missing_stack=false;
+    assert(!rail::ready&&rail::cuts==1&&cell<int32_t>(followed)==endpoint+step);
+    begin(20,2);ride_tick();assert(view==endpoint+step&&projects==draws+160);
+    // A sustained drop disables half poses for whole ticks. The first frame
+    // on recovery must project the current position, never a stale midpoint.
+    work(24,24);begin(20,0);
+    assert(rail::enabled&&!rail::ready&&rate::world_pacing.reduced);
+    const auto before_tick=roaming;
+    call(rate::world_update);
+    assert(roaming==before_tick+1&&cell<int32_t>(followed)==endpoint+step*2);
+    assert(drawn==view&&view==endpoint+step&&!rail::ready);
+    work(36,12);begin(20,2);
+    assert(rail::enabled&&!rail::ready&&!rate::world_pacing.reduced);
+    ride_tick();assert(view==endpoint+step*2&&drawn==view);
+    begin(20,2);ride_tick();assert(view==endpoint+step*2+step/2&&drawn==view);
     // A real camera seek survives the second tick. A warp never interpolates.
     step=32;begin(20,2);ride_tick();script_seek=123;
     begin(20,2);ride_tick();assert(frame==123);script_seek=0;
-    step=40000;begin(20,2);ride_tick();assert(!rail::ready&&rail::cuts==1);
+    step=40000;begin(20,2);ride_tick();assert(!rail::ready&&rail::cuts==2);
     begin(20,2);ride_tick();assert(view==cell<int32_t>(followed));
     // If a transition omits the route call, leave no transient coordinates.
     step=-42;begin(20,2);ride_tick();endpoint=cell<int32_t>(followed);
     bypass=true;begin(20,2);ride_tick();bypass=false;
     assert(cell<int32_t>(followed)==endpoint&&!rail::ready);
     begin(20,2);ride_tick();
-    rate::lent=true;rate::apply();begin(20,0);
+    if(rate::sub){begin(20,2);ride_tick();}
+    work(24,24);begin(20,0);assert(rate::world_pacing.reduced);
+    rate::lent=true;rate::apply();begin(20,0);call(rate::world_limiter);
     assert(!rail::enabled&&!rail::ready);
-    rate::lent=false;rate::apply();begin(20,2);assert(!rate::sub);
+    rate::lent=false;rate::apply();begin(20,2);assert(!rate::sub&&!rate::world_pacing.reduced);
     cell<uint32_t>(desc+0x18)=first+1;begin(20,0);
     cell<uint32_t>(desc+0x18)=first;cell<BYTE>(desc+2)=255;begin(20,0);
     cell<BYTE>(desc+2)=BYTE(length);cell<int8_t>(first+0x2e)=-1;begin(20,0);
@@ -223,6 +294,7 @@ static void check_edition(){
     cell<uint16_t>(model+0xe)=1;
     cell<int16_t>(clip+8)=32;
     rate::select(60);
+    pacing();
     for(uint32_t id=0;id<16;++id)begin(id,2);
     begin(23,2);begin(0x10010,2); // full-width selector
     for(uint32_t id:{32,33,40,48,49,50,64,66})begin(id,2);

@@ -1,10 +1,18 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.6** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.7** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Performance and stability in qt.7
+
+With **60 FPS** selected, the world map aims for 60 and temporarily returns to full 30 Hz simulation steps if the machine consistently falls behind. The change happens between complete steps. It takes at least four overruns and an average below 55 FPS over 24 frames to switch. Recovery checks 36 frames of work before the limiter waits, so an isolated fast frame cannot immediately flip it back. A machine that cannot sustain 30 FPS can still slow down. Your saved setting stays at 60. Original, 30 FPS and the built-in 3× booster retain their own timing.
+
+HD texture processing now reuses valid uploads, combines adjacent tile updates and computes the same pixels with less work. In-game Exit clears the old graphics resources before another session. Field animation rates follow their actors across scene changes. Short world animations and scripted loops now play through their wrap points.
+
+If the Memory prompt stops drawing, it stops accepting choices and returns to manual selection after eight missed ticks. The GF AP multiplier restores each unconsumed award separately after results.
 
 ## World map trains
 
-With 60 FPS selected at normal speed, the world map draws a new view of the train and its camera every frame. The game advances the route, station stops and camera script 30 times a second. For each extra frame, Quick Triad places the cars halfway between the two known positions and samples the camera at the same time. It skips interpolation across large jumps and uses the game's native timing if the train layout is unrecognized. The game's 3× speed setting still controls boosted travel. Station scenes, carriage interiors and trains seen while walking keep their usual timing.
+With 60 FPS selected at normal speed, the world map draws a new view of the train and its camera every frame. The game advances the route, station stops and camera script 30 times a second. For each extra frame, Quick Triad places the cars halfway between the two known positions and samples the camera at the same time. It skips interpolation across large jumps, after a failed redraw and during adaptive 30 FPS travel. Unrecognized trains use the game's native timing. The game's 3× speed setting still controls boosted travel. Station scenes, carriage interiors and trains seen while walking keep their usual timing.
 
 The game identifies a train ride through the party's [world-map vehicle ID](https://hobbitdur.github.io/FF8ModdingWiki/technical-reference/field/field-opcodes/10d-worldmapjump/) (16 through 22). The train leaving Timber uses ID 20 on rail 4. A local report opened during the ride shows the vehicle, whether interpolation was active, the rail, how many halfway frames were drawn and how many updates skipped blending.
 
@@ -20,6 +28,8 @@ Widescreen terrain keeps its full width when the game rounds the drawing area by
 4. Choose **Save report** and press Enter or A. Use **Open folder** to see the result. **Cancel** discards the draft. Closing Reborn also clears any unsaved notes.
 
 Each report gets its own dated folder in `%LOCALAPPDATA%\FF8-Reborn\BugReports`. The UTF-8 file `report.txt` contains your notes, version, settings, scene, recent changes in framing and background state, and available field, animation and dialogue status. The history covers up to 180 frames or four seconds. The optional `scene.bmp` is a single game image up to 1920 × 1080. The optional `.ff8` file comes from the most recently modified regular save in a single Steam profile. The option is unavailable if the profile is ambiguous or the file is busy.
+
+The history includes the recent average frame rate, worst frame time and count of intervals above 20 ms even with the FPS counter hidden. The world map section shows `adaptive_30=1` during a temporary slowdown response. The game log records each switch and counts HD texture uploads and readbacks.
 
 This action sends nothing. Reborn's separate **Report a bug** entry is marked **Online** and does not read the local reports. Review notes, images and game saves before sharing them.
 
@@ -60,7 +70,7 @@ The game handles invitations, rules and quest events normally. The prompt skips 
 3. On Steam Deck, use **FF8-Reborn-Quick-Triad-Deck-Setup** instead. In Desktop Mode, mark the file executable in its properties and run it. Use the Deck build only on the Deck.
 4. Launch through Steam and play. To change defaults, press **F8**, then **Tab** until **Gameplay** is highlighted and press **Enter**. Use the arrows to change a row. On a controller use **Select + Start**, switch sections with the shoulders and adjust with the D-pad.
 
-Gameplay appears when Reborn recognizes the EFIGS engine (English, French, Italian, German and Spanish) and all required engine calls match. It stays hidden on the Japanese engine and when forced engine stages are active. Card and item names use English.
+Gameplay appears when Reborn recognizes the EFIGS engine (English, French, Italian, German and Spanish) and its core engine calls match. Memory, Rematch, Draw and GF AP are checked separately. An incompatible option displays **Unavailable** and keeps its saved setting. Other working options and frame timing remain available. Gameplay stays hidden on the Japanese engine and when forced engine stages are active. Card and item names use English.
 
 ## Updates
 

@@ -46,40 +46,56 @@ static unsigned blended=0,blend_skips=0;
 static bool active(){return field&&stage>=2;}
 // A translated guest function returns by popping its return slot.
 static void guest_return(void* cpu){*(uint32_t*)((BYTE*)cpu+0x2c)+=4;}
-// Outside the 30 Hz script pass every entity's animation step is halved, so
-// code that runs each tick (player and followers) advances half a keyframe.
-static int16_t full_step[32];static bool steps_halved=false;
 static unsigned entity_count(uint32_t& list){
     uint8_t count=0;list=0;
     if(!native_pose::fetch(others,&list,4)||!list||!native_pose::fetch(other_count,&count,1))return 0;
+    if(list>UINT32_MAX-0x264*std::min<unsigned>(count,32))return 0;
     return std::min<unsigned>(count,32);
 }
-static void restore_steps(){
-    if(!steps_halved)return;steps_halved=false;
-    uint32_t list=0;const unsigned count=entity_count(list);
-    for(unsigned i=0;i<count;++i)if(full_step[i])
-        if(auto step=(int16_t*)native_pose::writable_guest(list+i*0x264+0x208,2))if(*step==full_step[i]/2||*step==full_step[i]-full_step[i]/2)*step=full_step[i];
-}
-// Only animations with more than one keyframe are slowed: a single-frame
-// pose must keep a whole position, or the engine rebuilds it every tick.
-static void halve_steps(){
-    uint32_t list=0;const unsigned count=entity_count(list);
-    memset(full_step,0,sizeof(full_step));
-    for(unsigned i=0;i<count;++i){
-        uint8_t slot=0;uint32_t model=0;uint16_t length=0;
-        if(!native_pose::fetch(list+i*0x264+0x256,&slot,1)||slot>=32||!native_pose::fetch(models+4u*slot,&model,4)||!model||
-           !native_pose::fetch(model+0xc,&length,2)||length<=16)continue;
-        if(auto step=(int16_t*)native_pose::writable_guest(list+i*0x264+0x208,2))if(*step){full_step[i]=*step;*step/=2;}
+// A field can replace the entity list or recycle an entry between ticks.
+// A half step belongs to the particular actor and clip we wrote it for.
+struct ActorClip {
+    uint32_t actor,model,data;
+    uint16_t field_id,script_id,length;
+    uint8_t slot;
+    bool read(uint32_t address,uint16_t id){
+        actor=address;field_id=id;script_id=0;
+        struct {uint32_t data;uint16_t length,bones;} clip;
+        if(!native_pose::fetch(actor+0x256,&slot,1)||slot>=32||
+           !native_pose::fetch(models+4u*slot,&model,4)||!model||model>UINT32_MAX-0x54||
+           !native_pose::fetch(model+8,&clip,sizeof(clip))||!clip.data||
+           (efigs()&&!native_pose::fetch(actor+quick_rematch::script,&script_id,2)))return false;
+        data=clip.data;length=clip.length;
+        return true;
     }
-    steps_halved=true;
-}
-// The tick in between takes what is left of an odd step (a step of 5 goes by as 2 and 3).
-static void step_the_rest(){
+    bool operator==(const ActorClip& c)const{
+        return actor==c.actor&&field_id==c.field_id&&script_id==c.script_id&&slot==c.slot&&
+            model==c.model&&data==c.data&&length==c.length;
+    }
+};
+struct HalfStep {ActorClip clip;int16_t full,written;};
+static HalfStep steps[32];static bool steps_halved=false;
+// On the inserted tick a step of 5 takes its remaining 3. On the next
+// native tick, restore 5 only if the game still holds our exact last write.
+static void finish_steps(bool inserted){
     if(!steps_halved)return;
     uint32_t list=0;const unsigned count=entity_count(list);
-    for(unsigned i=0;i<count;++i)if(full_step[i]&1)
-        if(auto step=(int16_t*)native_pose::writable_guest(list+i*0x264+0x208,2))if(*step==full_step[i]/2)*step=int16_t(full_step[i]-full_step[i]/2);
+    uint16_t id;
+    if(!count||!native_pose::fetch(engine_layout->field,&id,2)){steps_halved=false;return;}
+    for(unsigned i=0;i<count;++i){
+        auto& s=steps[i];
+        if(!s.full)continue;
+        ActorClip clip;
+        if(!clip.read(list+i*0x264,id)||!(clip==s.clip)){s.full=0;continue;}
+        auto step=(int16_t*)native_pose::writable_guest(clip.actor+0x208,2);
+        if(!step||*step!=s.written){s.full=0;continue;}
+        if(!inserted)*step=s.full;
+        else if(s.full&1)*step=s.written=int16_t(s.full-s.full/2);
+    }
+    if(inserted)for(unsigned i=count;i<32;++i)steps[i].full=0;
+    steps_halved=inserted;
 }
+static void restore_steps(){finish_steps(false);}
 // Keep the original scale-based correction on JP, whose field routines differ.
 static int16_t scale_full=0,scale_seen=0;static bool scale_halved=false;
 static void restore_scale(){
@@ -127,18 +143,37 @@ static constexpr CallSite<ReadSpeed> sites[]={
 }
 // Index by model slot. A new clip or actor can reuse a slot with a cursor
 // exactly one frame past the previous one. That is not a continuous step.
-struct ScriptPose {
-    uint32_t actor,model,data;
-    uint16_t position;
+struct ScriptPose : ActorClip {
+    uint16_t position,loop_first,loop_end;
 };
 static ScriptPose script_before[32],script_after[32];
-static void script_positions(ScriptPose* into){
+static void script_positions(bool after){
+    ScriptPose* into=after?script_after:script_before;
     std::fill_n(into,32,ScriptPose{});
     uint32_t list=0;const unsigned count=entity_count(list);
+    uint16_t id;
+    if(after){steps_halved=false;std::fill_n(steps,32,HalfStep{});}
+    if(!count||!native_pose::fetch(engine_layout->field,&id,2))return;
     for(unsigned i=0;i<count;++i){
-        uint8_t slot=0;ScriptPose p{list+i*0x264};
-        if(native_pose::fetch(p.actor+0x256,&slot,1)&&slot<32&&native_pose::fetch(models+4u*slot,&p.model,4)&&p.model&&
-           native_pose::fetch(p.model+8,&p.data,4)&&p.data&&native_pose::fetch(p.model+0x52,&p.position,2))into[slot]=p;
+        ScriptPose p{};
+        if(!p.read(list+i*0x264,id)||!native_pose::fetch(p.model+0x52,&p.position,2))continue;
+        if(after&&p.length>16){
+            // Single-frame poses require a whole position. Reuse the clip
+            // lookup above for all other actors, including followers.
+            auto step=(int16_t*)native_pose::writable_guest(p.actor+0x208,2);
+            if(step&&*step){
+                steps[i]={p,*step,int16_t(*step/2)};
+                *step=steps[i].written;steps_halved=true;
+            }
+        }else if(!after&&efigs()){
+            uint32_t flags;
+            uint16_t range[2];
+            if(native_pose::fetch(p.actor+0x160,&flags,4)&&(flags&0x2000)&&!(flags&0x1004)&&
+               native_pose::fetch(p.actor+0x20a,range,sizeof(range))){
+                p.loop_first=range[0];p.loop_end=range[1];
+            }
+        }
+        into[p.slot]=p;
     }
 }
 static void jp_script_pass(void* cpu){
@@ -163,7 +198,7 @@ static void __cdecl entities(void* cpu){
             ++skipped;
             if(stage>=3){
                 if(efigs())field_dialogue::skipped_tick();
-                step_the_rest();
+                finish_steps(true);
             }
             guest_return(cpu);return;
         }
@@ -171,11 +206,11 @@ static void __cdecl entities(void* cpu){
         if(stage>=3){
             restore_steps();
             if(!efigs())keep_scale_halved(true);
-            script_positions(script_before);
+            script_positions(false);
             if(efigs())field_dialogue::run(cpu);
             else jp_script_pass(cpu);
-            script_positions(script_after);
-            halve_steps();if(!efigs())keep_scale_halved(false);return;
+            script_positions(true);
+            if(!efigs())keep_scale_halved(false);return;
         }
     } else {restore_steps();if(!efigs())restore_scale();}
     entities_original(cpu);
@@ -191,7 +226,18 @@ static bool store(uint32_t address,const BYTE* data,size_t length){
     }
     return true;
 }
-struct Patch {uint32_t address;std::vector<BYTE> bytes;};
+// The packed keyframe size is bounded by the 80-bone limit below. Keep
+// scratch space and backups off the allocator on both 60 Hz pose paths.
+static constexpr unsigned max_bones=80,keyframe_bytes=4+4*max_bones;
+struct Patch {uint32_t address;unsigned size;BYTE bytes[keyframe_bytes];};
+struct PosePatches {
+    Patch entries[32];
+    unsigned count=0;
+    void restore(){
+        for(unsigned i=0;i<count;++i)store(entries[i].address,entries[i].bytes,entries[i].size);
+        count=0;
+    }
+};
 static unsigned script_halves=0;
 // The script ticker compares its cursor with an exclusive end in sixteenths.
 // KEEP holds the last pose. Only a loop returns to its own starting frame,
@@ -199,12 +245,11 @@ static unsigned script_halves=0;
 static bool field_sample(unsigned slot,uint32_t model,uint32_t data,unsigned position,unsigned length,
                          unsigned& fraction,unsigned& next){
     const auto& p=script_after[slot];
-    if(model!=p.model||data!=p.data||position!=p.position)return fraction!=0;
+    if(model!=p.model||data!=p.data||length!=p.length||position!=p.position)return fraction!=0;
     const bool mid=!fraction;
-    if(mid){
-        const auto& last=script_before[slot];
-        if(!odd||last.actor!=p.actor||last.model!=model||last.data!=data||position!=last.position+16u)return false;
-    }
+    const auto& last=script_before[slot];
+    if(mid&&(!odd||!(last==p)))return false;
+    const bool wrapped=mid&&position!=last.position+16u;
     if(efigs()){
         uint32_t flags=0;
         struct Range {uint16_t cursor;int16_t step;uint16_t first,end;} range{};
@@ -212,22 +257,26 @@ static bool field_sample(unsigned slot,uint32_t model,uint32_t data,unsigned pos
            !native_pose::fetch(p.actor+0x206,&range,sizeof(range))||range.cursor!=position)return !mid;
         if((flags&0x1000)||(mid&&range.step<=0))return false;
         if(range.end<=position||range.end>length)return !mid&&position+16<length;
+        // A loop's first frame needs the same half tick as its other frames.
+        // Only bridge an exact end-to-start wrap of the same scripted range.
+        if(wrapped&&(!(flags&0x2000)||position!=range.first||last.position+16u!=range.end||
+                     last.loop_first!=range.first||last.loop_end!=range.end))return false;
         if(next*16>=range.end){
             if(!(flags&0x2000)||range.first>=range.end||(range.first&15))return false;
             next=range.first>>4;
         }
-    } else if(mid&&next*16>=length)return false;
+    } else if(wrapped||(mid&&next*16>=length))return false;
     if(mid){fraction=8;++script_halves;}
     return true;
 }
-static void blend_keyframes(uint32_t table,std::vector<Patch>& patches){
+static void blend_keyframes(uint32_t table,PosePatches& patches){
     for(unsigned i=0;i<32;++i){
         uint32_t model=0;BYTE m[0x80];
         if(!native_pose::fetch(table+4*i,&model,4)||!model||!native_pose::fetch(model,m,sizeof(m)))continue;
         const uint16_t position=*(uint16_t*)(m+0x52),length=*(uint16_t*)(m+0xc),bones=*(uint16_t*)(m+0xe);
         const unsigned frame=position>>4,size=4+4*bones;
         const uint32_t data=*(uint32_t*)(m+8);
-        if(*(int32_t*)m==-1||(m[0x60]&1)||(m[0x72]&4)||!bones||bones>80||!data||
+        if(*(int32_t*)m==-1||(m[0x60]&1)||(m[0x72]&4)||!bones||bones>max_bones||!data||
            length<=16||position>=length||uint64_t(data)+((length+15u)>>4)*size>0x100000000ULL)continue;
         unsigned fraction=position&15,next=frame+1;
         if(table==models&&!field_sample(i,model,data,position,length,fraction,next))continue;
@@ -235,10 +284,12 @@ static void blend_keyframes(uint32_t table,std::vector<Patch>& patches){
         if(next*16>=length)next=0;
         if(next==frame)continue;
         const uint32_t at=data+frame*size;
-        bool taken=false;for(const auto& p:patches)taken|=p.address==at;
-        std::vector<BYTE> a(size),b(size);
-        if(taken||!native_pose::fetch(at,a.data(),size)||!native_pose::fetch(data+next*size,b.data(),size)){++blend_skips;continue;}
-        std::vector<BYTE> mix=a;
+        bool taken=false;for(unsigned j=0;j<patches.count;++j)taken|=patches.entries[j].address==at;
+        auto& patch=patches.entries[patches.count];
+        BYTE* a=patch.bytes;
+        BYTE b[keyframe_bytes],mix[keyframe_bytes];
+        if(taken||!native_pose::fetch(at,a,size)||!native_pose::fetch(data+next*size,b,size)){++blend_skips;continue;}
+        memcpy(mix,a,size);
         for(int k=0;k<3;++k){int16_t u,v;memcpy(&u,&a[2*k],2);memcpy(&v,&b[2*k],2);
             int16_t r=(int16_t)(u+((v-u)*(int)fraction)/16);memcpy(&mix[2*k],&r,2);}
         for(unsigned bone=2;bone<=bones;++bone){
@@ -253,25 +304,32 @@ static void blend_keyframes(uint32_t table,std::vector<Patch>& patches){
             }
             out[3]=high;
         }
-        if(store(at,mix.data(),size)){patches.push_back({at,std::move(a)});++blended;} else ++blend_skips;
+        // A keyframe crossing a page boundary must be writable on both pages
+        // before touching the first. Otherwise it cannot be restored intact.
+        const unsigned first=4096-(at&4095);
+        if((size<=first||native_pose::writable_guest(at+first,size-first))&&store(at,mix,size)){
+            patch.address=at;patch.size=size;++patches.count;++blended;
+        }else ++blend_skips;
     }
 }
 static constexpr Edition world_models={0x25030d8,0x2a071a8};
 static void __cdecl pose(void* cpu){
-    static std::vector<Patch> patches;patches.clear();
+    static PosePatches patches;
+    if(patches.count){pose_original(cpu);return;}
     // The native builder discards the low four bits. Apply the fraction
     // directly to the temporary keyframe and leave the game's cursor alone.
     if(active()&&stage>=3)blend_keyframes(models,patches);
     pose_original(cpu);
-    for(const auto& p:patches)store(p.address,p.bytes.data(),p.bytes.size());
+    patches.restore();
 }
 static void (__cdecl *world_pose_original)(void*);
 static int world_stage_now();
 static void __cdecl world_pose(void* cpu){
-    static std::vector<Patch> patches;patches.clear();
+    static PosePatches patches;
+    if(patches.count){world_pose_original(cpu);return;}
     if(world_stage_now()>=2&&!(world_test&16))blend_keyframes(world_models,patches);
     world_pose_original(cpu);
-    for(const auto& p:patches)store(p.address,p.bytes.data(),p.bytes.size());
+    patches.restore();
 }
 // Animation positions of a model table, advanced by the engine one keyframe
 // (16 units) per original tick: keep 1/divisor of each advance.
@@ -281,8 +339,9 @@ static void remember_models(uint32_t table,ModelClock* clocks){
         ModelClock& c=clocks[i];uint32_t model=0;BYTE m[0x54];
         if(!native_pose::fetch(table+4*i,&model,4)||!model||!native_pose::fetch(model,m,sizeof(m))||*(int32_t*)m==-1){c.model=0;continue;}
         const uint32_t data=*(uint32_t*)(m+8);
-        if(c.model!=model||c.data!=data)c.remainder=0;
-        c.model=model;c.data=data;c.position=*(uint16_t*)(m+0x52);c.length=*(uint16_t*)(m+0xc);
+        const uint16_t length=*(uint16_t*)(m+0xc);
+        if(c.model!=model||c.data!=data||c.length!=length)c.remainder=0;
+        c.model=model;c.data=data;c.position=*(uint16_t*)(m+0x52);c.length=length;
     }
 }
 static void scale_models(uint32_t table,ModelClock* clocks,int divisor){
@@ -293,6 +352,9 @@ static void scale_models(uint32_t table,ModelClock* clocks,int divisor){
         if(*(uint32_t*)(m+8)!=c.data||length!=c.length||length<=16){c.remainder=0;continue;}
         int delta=(int)position-(int)c.position;
         if(delta>length/2)delta-=length;else if(delta<-(length/2))delta+=length;
+        // At exactly two frames, +16 and -16 have the same endpoint.
+        // Keep the native forward keyframe step on both sides of the wrap.
+        if(length==32&&delta==-16)delta=16;
         if(!delta)continue;
         if(std::abs(delta)>32){c.remainder=0;continue;}
         const int total=delta+c.remainder;int part=total/divisor;if(total%divisor<0)--part;
@@ -340,16 +402,23 @@ static void own_compositor_flush(){
     VirtualProtect(slot,4,protect,&ignored);
 }
 static double wait_frame(double rate){
-    if(!pace_timer)pace_timer=CreateWaitableTimerExW(nullptr,nullptr,0x00000002,TIMER_MODIFY_STATE|SYNCHRONIZE);
+    if(!pace_timer){
+        pace_timer=CreateWaitableTimerExW(nullptr,nullptr,0x00000002,TIMER_MODIFY_STATE|SYNCHRONIZE);
+        if(!pace_timer)pace_timer=CreateWaitableTimerW(nullptr,FALSE,nullptr);
+    }
     double period=1./rate;
     double time=now();
     if(swap_entry>0){span_swap+=time-swap_entry;++spans;}
     if(deadline<=0||time-deadline>.1)deadline=time;
     deadline+=period;
     if(time>deadline){++skips_refused;++late_total;++late_frames;deadline=std::max(deadline,time-period);}
-    else if(pace_timer){
+    else{
         LARGE_INTEGER due;due.QuadPart=-(LONGLONG)std::max(1.,std::ceil((deadline-time)*1e7));
-        if(SetWaitableTimer(pace_timer,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(pace_timer,INFINITE);
+        if(!pace_timer||!SetWaitableTimer(pace_timer,&due,0,nullptr,nullptr,FALSE)||
+           WaitForSingleObject(pace_timer,INFINITE)!=WAIT_OBJECT_0){
+            const double left=deadline-now();
+            if(left>0)real_sleep(DWORD(std::ceil(left*1000.)));
+        }
         time=now();
     }
     limiter_exit=time;paced_at=time;
@@ -371,7 +440,7 @@ static bool boosted(){
 static void pace(void* cpu,double rate=60.){
     const double time=wait_frame(rate);
     // Milliseconds since the previous tick, as the original limiter reports.
-    if(double* elapsed=(double*)native_pose::writable_guest(frame_ms,8))*elapsed=last_tick>0?std::min(100.,(time-last_tick)*1000.):1000./60;
+    if(double* elapsed=(double*)native_pose::writable_guest(frame_ms,8))*elapsed=last_tick>0?std::min(100.,(time-last_tick)*1000.):1000./rate;
     last_tick=time;limiter_exit=time;paced_at=time;
     *(uint32_t*)cpu=0;guest_return(cpu);
 }
@@ -474,7 +543,9 @@ static unsigned world_ticks=0;
 static constexpr Edition world_vehicle={0x20409e0,0x2544ac0};
 static int32_t vehicle_id=-1;
 static bool train_ride=false;
-static int world_stage_now(){return train_ride&&!train::enabled?0:world_stage;}
+#include "world_pacing.h"
+static WorldPacing world_pacing;
+static int world_stage_now(){return world_pacing.reduced||(train_ride&&!train::enabled)?0:world_stage;}
 static void (__cdecl *world_update_original)(void*);
 // The camera of the world map leans down while the walker is on some kinds of ground and comes back
 // up afterwards: 6 units a tick down, 4 a tick up, the way up held back for 60 ticks. Those are counts
@@ -516,7 +587,13 @@ static void tilt_rate(bool halved){
 static void __cdecl world_update(void* cpu){
     const int effective=world_stage_now();
     tilt_rate(effective>=2);
-    if(effective<2){world_update_original(cpu);return;}
+    if(effective<2){
+        world_update_original(cpu);
+        // During adaptive 30 Hz travel the route hook still aligns the
+        // projected train with the camera. No midpoint may survive this tick.
+        if(world_pacing.reduced&&train::enabled){train::finish();train::ready=false;}
+        return;
+    }
     remember(world_values);remember_models(world_models,world_clocks);
     if(train::enabled)train::begin();
     world_update_original(cpu);
@@ -531,8 +608,8 @@ static void (__cdecl *world_frames_original)(void*);
 static uint32_t world_frames_held=0;
 static void __cdecl world_frames(void* cpu){
     world_frames_original(cpu);
-    if(world_stage_now()<2||loop!=world_loop||(world_test&2)){world_frames_held=0;return;}
-    if(sub)++world_frames_held;
+    if((world_stage_now()<2&&!world_pacing.reduced)||loop!=world_loop||(world_test&2)){world_frames_held=0;return;}
+    if(sub&&!world_pacing.reduced)++world_frames_held;
     *(uint32_t*)cpu-=world_frames_held;
 }
 static void (__cdecl *world_limiter_original)(void*);
@@ -542,8 +619,15 @@ static void (__cdecl *battle_clock_original[3])(void*);
 static void __cdecl world_limiter(void* cpu){
     const int effective=world_stage_now();
     enter(world_loop,effective?2:1);++world_ticks;
-    if(!effective){world_limiter_original(cpu);deadline=0;return;}
-    pace(cpu);
+    if(!effective&&!world_pacing.reduced){
+        world_limiter_original(cpu);
+        deadline=last_tick=paced_at=0;
+        phase=sub=0;
+        return;
+    }
+    const double arrived=now();
+    pace(cpu,world_pacing.reduced?30.:60.);
+    if(!fixed&&world_stage==2)world_pacing.sample(arrived,last_tick);
 }
 #include "engine_battle.h"
 #include "quick_rewards.h"
@@ -589,11 +673,22 @@ static void __cdecl world_clock(void* cpu){
     // the ride latched through that handoff until the vehicle changes.
     const bool ride=!fixed&&rate==60&&vehicle_id>=16&&vehicle_id<=22;
     train::Cars cars;
-    const bool smooth=ride&&world_stage==2&&sites::original[0]&&train::project&&
-        (!engine||cpu==(BYTE*)engine+train::cpu_rva)&&train::read_cars(cars);
-    if(ride!=train_ride||smooth!=train::enabled||(smooth&&!(cars==train::cars))){
+    const bool supported=ride&&world_stage==2&&sites::original[0]&&train::project&&
+        train::valid_cpu(cpu)&&train::read_cars(cars);
+    const bool new_route=ride!=train_ride||(supported&&!(cars==train::cars));
+    if(fixed||world_stage!=2||(ride&&!supported)||new_route)world_pacing={};
+    if(world_pacing.commit(loop==world_loop&&sub)){
+        // Keep the timestamp and held animation count continuous. Only
+        // release the old deadline's accumulated debt.
+        deadline=last_tick;
+        phase=sub=0;
+        train::ready=false;
+        log(world_pacing.reduced?"world pacing: sustained frame misses, running full steps at 30 FPS\n":
+                                 "world pacing: recovered, running half steps at 60 FPS\n");
+    }
+    if(new_route||supported!=train::enabled){
         train_ride=ride;
-        train::enabled=smooth;train::cars=cars;train::ready=false;
+        train::enabled=supported;train::cars=cars;train::ready=false;
         train::blends=train::cuts=0;
         if(loop==world_loop)phase=sub=0;
         world_frames_held=0;
@@ -601,14 +696,27 @@ static void __cdecl world_clock(void* cpu){
         for(auto& c:world_clocks)c={};
         deadline=last_tick=paced_at=0;
         log(!ride?"world train: returned to selected world timing\n":
-            smooth?"world train: 60 FPS with native rail timing\n":"world train: using native ride timing\n");
+            supported?"world train: 60 FPS with native rail timing\n":"world train: using native ride timing\n");
     }
     if(world_stage_now()){guest_return(cpu);return;}
     world_clock_original(cpu);
 }
 template<int N> static void __cdecl battle_clock(void* cpu){if(battle_stage==1){guest_return(cpu);return;}battle_clock_original[N](cpu);}
+// These single-site features are independent of engine timing and each other.
+// Check each target before redirecting it, leaving incompatible calls alone.
+template<class Matches,class Redirect>
+static void install_gameplay(const Matches& matches,const Redirect& redirect){
+    using namespace retro_panel;
+    const auto attempt=[&](Row id,const Site& site,const char* failure){
+        missing_gameplay_hook[id]=!matches(site)||!redirect(site);
+        if(missing_gameplay_hook[id])log(failure);
+    };
+    attempt(ReuseHand,last_hand::site,"Quick Triad: Memory unavailable\n");
+    attempt(QuickRematch,quick_rematch::site,"Quick Triad: rematch unavailable\n");
+    attempt(Draw100,battle_qol::draw_site,"Quick Triad: Draw to 100 unavailable\n");
+    attempt(GfAp,battle_qol::ap_site,"Quick Triad: GF AP multiplier unavailable\n");
+}
 static bool install(){
-    const Site gameplay[]={last_hand::site,quick_rematch::site,battle_qol::draw_site,battle_qol::ap_site};
     const Site jp_player{0x295d40,0x29c400,player,&player_original};
     const EditionSite sites[]={
         {{0x289e99,0x295783},{0x863820,0x89de00},entities,&entities_original},
@@ -643,7 +751,6 @@ static bool install(){
     };
     for(const auto& site:sites)if(!matches(site))return false;
     if(efigs()){
-        for(const auto& site:gameplay)if(!matches(site))return false;
         for(const auto& site:field_movement::sites)if(!matches(site))return false;
         for(const auto& site:field_dialogue::sites)if(!matches(site))return false;
     }else if(!matches(jp_player))return false;
@@ -663,9 +770,9 @@ static bool install(){
     if(matches(projection)&&matches(train::fraction_site)&&redirect(train::fraction_site))
         train::project=reinterpret_cast<decltype(train::project)>(base_address+projection.target);
     if(efigs()){
-        for(const auto& site:gameplay)if(!redirect(site))return false;
         for(const auto& site:field_movement::sites)if(!redirect(site))return false;
         for(const auto& site:field_dialogue::sites)if(!redirect(site))return false;
+        install_gameplay(matches,redirect);
     }else if(!redirect(jp_player))return false;
     native_pose::stage_observer=battle::stage_seen;
     // Every call of the engine's mesh routine except the stage's own, which
@@ -696,7 +803,10 @@ static bool install(){
 static bool lent=false;
 static void apply(){
     const bool full=rate==60&&!lent;
+    if(!full)world_pacing={};
     if(full!=(stage>=3)){
+        deadline=last_tick=paced_at=0;
+        if(loop==world_loop)phase=sub=0;
         field_dialogue::clear();
         std::fill_n(script_after,32,ScriptPose{});
     }
@@ -725,11 +835,20 @@ static void load(){
     const bool hooks=test&&install();
     if(!hooks){test=false;stage=world_stage=battle_stage=0;}
     if(hooks)sites::add_gates();
-    if(hooks&&efigs()&&!fixed)log("Quick Triad: gameplay hooks and field movement correction ready\n");
+    if(hooks&&efigs()&&!fixed){
+        const auto& missing=retro_panel::missing_gameplay_hook;
+        log(std::any_of(missing.begin(),missing.end(),[](bool v){return v;})?
+            "Quick Triad: some gameplay options unavailable, engine timing ready\n":
+            "Quick Triad: gameplay hooks and field movement correction ready\n");
+    }
     char line[128];snprintf(line,sizeof(line),"Engine rate: %s%s\n",hooks?"available":"not available",fixed?" (stages fixed by marker)":"");log(line);
 }
 static void tick(int mode,double time){
     if(!test||!engine)return;
+    if(mode!=2){
+        world_pacing={};world_frames_held=0;
+        if(loop==world_loop){loop=no_loop;phase=sub=0;train::ready=false;}
+    }
     own_compositor_flush();
     if(stats){static std::unordered_map<int,int> seen;if(seen[mode]<2){++seen[mode];void* frames[24];const USHORT n=RtlCaptureStackBackTrace(0,24,frames,nullptr);
         char line[400];int at=snprintf(line,sizeof(line),"engine swap trace mode %d:",mode);

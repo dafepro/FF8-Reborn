@@ -12,6 +12,9 @@ enum class Section { Display, ScreenFilter, MenuSettings, Gameplay };
 static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings,Section::Gameplay};
 // The Japanese renderer supports 60 FPS, but the gameplay hooks are EFIGS-only.
 static bool gameplay_available(){return display_settings.engine_ready&&engine_layout==&engine_layouts[0];}
+// Finalized once during engine installation. Preserve the player's saved
+// choices if a different game build lacks an optional callback.
+static std::array<bool,RowCount> missing_gameplay_hook{};
 static int section_count(){return int(std::size(sections))-(gameplay_available()?0:1);}
 static Section page=Section::Display;
 static bool choosing_section=false;
@@ -71,7 +74,8 @@ static constexpr RetroSettings profiles[]={
 };
 static constexpr int profile_count=sizeof(profiles)/sizeof(profiles[0]);
 static bool editable(const RetroSettings& s,int id) {
-    if(id>=QuickRewards)return gameplay_available()&&(id!=TargetCard||card_recipes::valid(display_settings.card_target));
+    if(id>=QuickRewards)return id<RowCount&&gameplay_available()&&!missing_gameplay_hook[id]&&
+        (id!=TargetCard||card_recipes::valid(display_settings.card_target));
     // Only a wide picture has room to spread the menus over.
     if(id==BattleMenus||id==GeneralMenus)return display_settings.wide;
     if(id>=TVScreen&&id<=PhosphorSharpness)return s.tv_active();

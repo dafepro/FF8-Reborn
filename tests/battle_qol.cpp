@@ -36,7 +36,8 @@ static void* writable_guest(uint32_t address,size_t size){
 #include "../src/battle_qol.h"
 
 static unsigned calls,roll;
-static bool consumed;
+static unsigned consumed;
+static bool unmap;
 static void __cdecl original_draw(void* cpu){
     ++calls;
     battle::reg(cpu,0)=0x789abc00|roll;
@@ -45,7 +46,8 @@ static void __cdecl original_draw(void* cpu){
 static void __cdecl original_results(void*){
     ++calls;
     observed=rewards;
-    if(consumed)rewards[ap_offset]=0;
+    for(unsigned i=0;i<16;++i)if(consumed&(1u<<i))rewards[ap_offset+i]=uint16_t(i);
+    if(unmap)mapped=false;
 }
 static void draw(unsigned actor,unsigned spell,unsigned quantity,bool fill){
     Cpu cpu;
@@ -89,9 +91,24 @@ int main(){
         for(unsigned n=0;n<=255;++n)draw(actor,spell,n,n>=1&&n<=9);
     draw(3,1,9,false);
     for(unsigned spell:{0u,64u,79u,255u})draw(0,spell,9,false);
+    for(int multiplier:{2,4})for(unsigned mask:{1u,0xaaaau,0x5555u,0xffffu}){
+        results(multiplier,multiplier);
+        Page expected=rewards;
+        consumed=mask;
+        for(unsigned i=0;i<16;++i)if(mask&(1u<<i))expected[ap_offset+i]=uint16_t(i);
+        battle_qol::ap_site.hook(nullptr);
+        assert(rewards==expected); // Keep engine edits, restore every other award.
+        consumed=0;
+        battle_qol::ap_site.hook(nullptr);
+        assert(rewards==expected);
+        for(unsigned i=0;i<16;++i){
+            const int ap=expected[ap_offset+i];
+            assert(observed[ap_offset+i]==(ap>255?ap:std::min(255,ap*multiplier)));
+        }
+    }
     results(4,4);
-    consumed=true;
+    unmap=true;
     battle_qol::ap_site.hook(nullptr);
-    assert(rewards[ap_offset]==0); // Do not rewind engine writes.
+    assert(!mapped&&rewards==observed); // Never write through a stale pointer.
     std::puts("Battle Draw and GF AP passed.");
 }

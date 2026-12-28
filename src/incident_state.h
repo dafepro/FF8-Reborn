@@ -113,8 +113,9 @@ static std::string snapshot(){
     line(out,"Engine hooks=%d 3x=%s field_stage=%d world_stage=%d battle_stage=%d field_tick=%d odd=%d",
          rate::test,!rate::test||rate::fixed?"unknown":rate::lent?"on":"off",
          rate::stage,rate::world_stage_now(),rate::battle_stage,rate::field,rate::odd);
-    if(mode==2)line(out,"World vehicle=%d train_interpolation=%d rail=%u blends=%u cuts=%u",
-        int(rate::vehicle_id),rate::train::enabled,unsigned(rate::train::cars.route),rate::train::blends,rate::train::cuts);
+    if(mode==2)line(out,"World vehicle=%d train_interpolation=%d rail=%u blends=%u cuts=%u adaptive_30=%d",
+        int(rate::vehicle_id),rate::train::enabled&&!rate::world_pacing.reduced,unsigned(rate::train::cars.route),
+        rate::train::blends,rate::train::cuts,rate::world_pacing.reduced);
     if(!available||(mode!=1&&!(mode==0&&f.layout()==1))||f.field_movie||f.opening!=Frame::Opening::none)return out;
     uint16_t live=0,from=0;
     uint32_t phase=0;

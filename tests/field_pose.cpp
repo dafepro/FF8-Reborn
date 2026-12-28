@@ -7,20 +7,22 @@ namespace mem=geo::native_pose;
 // Synthetic field. Actor 0 uses a nonzero model slot and a packed animation.
 static constexpr uint32_t actor=0x10000,model=0x11000,data=0x12000,slot=12,bytes=12;
 static uint32_t pages[0x3000]{};
-static std::vector<BYTE> storage(8*4096);
+static std::vector<BYTE> storage(32*4096);
 static unsigned used=0;
 template<class T> static T& cell(uint32_t address){
     assert(address/4096<std::size(pages)&&(address&4095)+sizeof(T)<=4096);
     auto& p=pages[address/4096];
-    if(!p){assert(used<8);p=uint32_t(uintptr_t(storage.data()+4096*used++));}
+    if(!p){assert(used<32);p=uint32_t(uintptr_t(storage.data()+4096*used++));}
     return *reinterpret_cast<T*>(p+(address&4095));
 }
 static uint16_t cursor;
 static uint32_t clip;
 static int observed;
+static bool change_range=false;
 static void __cdecl script(void*){
     cell<uint32_t>(model+8)=clip;
     cell<uint16_t>(actor+0x206)=cell<uint16_t>(model+0x52)=cursor;
+    if(change_range)cell<uint16_t>(actor+0x20a)=cursor;
 }
 static void __cdecl draw(void*){
     // The native builder uses whole keyframes. Only the temporary pose
@@ -39,7 +41,7 @@ static int sample(int before,int after,int first,int end,int frames,unsigned fla
     cell<int16_t>(actor+0x208)=int16_t(speed);
     cell<uint32_t>(model+8)=data;
     cell<uint16_t>(model+0xc)=uint16_t(frames*16);
-    cell<uint16_t>(model+0x52)=uint16_t(before);
+    cell<uint16_t>(actor+0x206)=cell<uint16_t>(model+0x52)=uint16_t(before);
     for(int i=0;i<frames;++i)cell<int16_t>(clip+i*bytes)=int16_t(i*10);
     const auto block=mem::writable_guest(clip,frames*bytes);
     assert(block);
@@ -58,8 +60,117 @@ static int sample(int before,int after,int first,int end,int frames,unsigned fla
     assert(cell<int16_t>(actor+0x208)==speed);
     return observed;
 }
+static void __cdecl observe_step(void*){
+    observed=cell<int16_t>(cell<uint32_t>(rate::others)+0x208);
+}
+static void step_case(int speed){
+    const auto address=cell<uint32_t>(rate::others);
+    cell<uint8_t>(address+0x256)=slot;
+    cell<int16_t>(address+0x208)=int16_t(speed);
+    cell<uint32_t>(rate::models+4*slot)=model;
+    cell<uint32_t>(model+8)=data;
+    cell<uint16_t>(model+0xc)=64;
+}
+static void step_lifetime(){
+    uint32_t cpu[32]{};
+    rate::entities_original=observe_step;
+    rate::odd=true;
+    auto& list=cell<uint32_t>(rate::others);
+    auto& id=cell<uint16_t>(engine_layout->field);
+    auto& step=cell<int16_t>(actor+0x208);
+    // An actor on the next field has the same index, slot, model and step
+    // as the old actor's first half. The boosted script must see its own 16.
+    step_case(32);rate::entities(cpu);
+    assert(observed==32&&step==16);
+    assert(rate::lend(true));
+    list=actor+0x800;step_case(16);rate::entities(cpu);
+    assert(observed==16);
+    assert(rate::lend(false));
+    list=actor;
+    // Replace the actor before the extra tick. Neither that tick nor the
+    // following script pass may claim an 8 as the first half of 17.
+    auto replaced=[&](auto replace){
+        step_case(17);rate::odd=true;rate::entities(cpu);
+        assert(observed==17&&step==8);
+        replace();
+        rate::entities(cpu);assert(cell<int16_t>(list+0x208)==8);
+        rate::entities(cpu);assert(observed==8);
+        rate::restore_steps();list=actor;
+    };
+    replaced([&]{list=actor+0x800;step_case(8);});
+    replaced([&]{++id;});
+    if(rate::efigs())replaced([&]{++cell<uint16_t>(actor+0x178);});
+    replaced([&]{cell<uint8_t>(actor+0x256)=slot+1;cell<uint32_t>(rate::models+4*(slot+1))=model;});
+    replaced([&]{
+        cell<uint32_t>(rate::models+4*slot)=model+0x100;
+        cell<uint32_t>(model+0x108)=data;cell<uint16_t>(model+0x10c)=64;
+    });
+    replaced([&]{cell<uint32_t>(model+8)=data+2048;});
+    replaced([&]{cell<uint16_t>(model+0xc)=48;});
+    for(int n:{-32768,-17,-1,1,2,17,32767}){
+        step_case(n);rate::odd=true;rate::entities(cpu);
+        assert(observed==n&&step==n/2);
+        rate::entities(cpu);assert(step==n-n/2);
+        rate::restore_steps();assert(step==n);
+    }
+    // A new speed written after the second half must survive even if it
+    // equals the first half. No restoration is due for single-frame clips.
+    step_case(17);rate::odd=true;rate::entities(cpu);rate::entities(cpu);
+    assert(step==9);step=8;rate::restore_steps();assert(step==8);
+    step_case(16);cell<uint16_t>(model+0xc)=16;rate::odd=true;rate::entities(cpu);
+    assert(step==16);rate::restore_steps();
+}
+static void world_loops(){
+    cell<uint32_t>(rate::world_models)=model;
+    auto& pos=cell<uint16_t>(model+0x52);
+    for(int length:{32,48,64}){
+        cell<uint16_t>(model+0xc)=uint16_t(length);
+        for(int delta:{16,-8,7,-7}){
+            pos=0;
+            for(int i=1;i<=32;++i){
+                rate::remember_models(rate::world_models,rate::world_clocks);
+                pos=uint16_t((pos+delta+length)%length);
+                rate::scale_models(rate::world_models,rate::world_clocks,2);
+                assert(pos==((i*delta+64*length)/2)%length);
+            }
+        }
+    }
+}
+// Exercise all model slots at the largest supported frame size. The first
+// keyframe starts eight bytes from a page boundary.
+static void pose_capacity(){
+    constexpr uint32_t first=0x17ff8,frame=4+80*4,total=32*2*frame;
+    for(uint32_t page=first>>12;page<=(first+total-1)>>12;++page)cell<BYTE>(page<<12)=0;
+    for(unsigned i=0;i<32;++i){
+        const uint32_t m=0x16000+i*0x80,at=first+i*2*frame;
+        cell<uint32_t>(rate::world_models+4*i)=m;
+        cell<uint32_t>(m+8)=at;cell<uint16_t>(m+0xc)=32;
+        cell<uint16_t>(m+0xe)=80;cell<uint16_t>(m+0x52)=8;
+        cell<int16_t>(at+frame)=100;cell<BYTE>(at+2*frame-4)=40;
+    }
+    std::vector<BYTE> before(total),after(total);
+    assert(mem::fetch(first,before.data(),total));
+    rate::PosePatches patches;
+    rate::blend_keyframes(rate::world_models,patches);
+    assert(patches.count==32);
+    for(unsigned i=0;i<32;++i){
+        const uint32_t at=first+i*2*frame;
+        assert(cell<int16_t>(at)==50&&cell<BYTE>(at+frame-4)==20);
+    }
+    patches.restore();
+    assert(!patches.count&&mem::fetch(first,after.data(),total)&&before==after);
+    // Simulate the tail page becoming read-only. No partially modified
+    // prefix can be left behind if the rest of the write is refused.
+    auto& second=mem::guest_page_cache[((first+8)>>12)&1023];
+    assert(second.writable);second.writable=false;
+    rate::blend_keyframes(rate::world_models,patches);
+    assert(patches.count<32&&cell<int16_t>(first)==0);
+    second.writable=true;patches.restore();
+    assert(mem::fetch(first,after.data(),total)&&before==after);
+}
 int main(){
     mem::guest_page_table=pages;
+    cell<uint16_t>(engine_layout->field)=123;
     cell<uint32_t>(rate::others)=actor;
     cell<uint8_t>(rate::other_count)=1;
     cell<uint8_t>(actor+0x256)=slot;
@@ -77,6 +188,17 @@ int main(){
     assert(sample(92*16,93*16,90,94,95,0x8000)==930);
     assert(sample(92*16,93*16,0,95,95,0x8000)==935);
     assert(sample(93*16,94*16,0,95,95,0x2000)==470);
+    // The first midpoint after a wrap must be present for full and partial
+    // loops. A script jump, change of range, hold or clip switch is a cut.
+    assert(sample(48,0,0,4,4,0x2000)==5);
+    assert(sample(93*16,90*16,90,94,95,0x2000)==905);
+    assert(sample(48,0,0,4,4,0x8000)==0);
+    assert(sample(48,0,0,4,4,0x2000,16,true)==0);
+    assert(sample(32,0,0,4,4,0x2000)==0);
+    assert(sample(48,0,0,4,4,0x2000,-16)==0);
+    change_range=true;
+    assert(sample(48,16,0,4,4,0x2000)==10);
+    change_range=false;
     // Fractional terminal poses, holds, reverse motion and slot reuse.
     assert(sample(48,56,0,4,4,0x8000,8)==30);
     assert(sample(48,56,0,4,4,0x2000,8)==15);
@@ -90,6 +212,16 @@ int main(){
     assert(rate::lend(false));
     rate::select(30);
     assert(sample(16,32,0,4,4,0x8000)==20);
+    rate::select(60);
+    for(const auto& layout:engine_layouts){
+        engine_layout=&layout;
+        cell<uint16_t>(layout.field)=123;
+        cell<uint32_t>(rate::others)=actor;
+        cell<uint8_t>(rate::other_count)=1;
+        step_lifetime();
+        world_loops();
+    }
+    pose_capacity();
     mem::guest_page_table=nullptr;
-    std::puts("Scripted holds, partial and full loops, clip switches and frame modes OK");
+    std::puts("Scripted holds, loop restarts, actor/clip changes, signed steps and world animation clocks OK");
 }

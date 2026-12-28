@@ -90,14 +90,20 @@ static void start(unsigned side=0){
     prepare(side);
     picker::tick(8);
 }
+static void redraw(){
+    picker::tick(8); // Each attempted presentation invalidates the last one.
+    assert(!picker::memory.shown);
+    picker::presented();
+}
 static void show(unsigned side=0){
     start(side);
     // Opening the menu swallows any button left over from the previous screen.
     tick(0x40,-1,true,0x40);
     assert(picker::menu_open()&&!picker::memory.manual&&!picker::memory.shown);
-    picker::memory.shown=true;
+    redraw();
     tick(0,-1,true,0x40);
     assert(picker::menu_open()&&!picker::memory.manual);
+    redraw();
 }
 static void reuse(unsigned side){
     picker::memory={};
@@ -125,6 +131,7 @@ int main(){
         show();
         tick(direction,-1,true,direction);
         assert(picker::menu_open()&&picker::memory.manual);
+        redraw();
         tick(0,-1,true,direction);
         assert(picker::memory.manual); // No repeat toggles while held.
         tick(0x40,-1,true,0x40);
@@ -133,13 +140,32 @@ int main(){
     }
     show();tick(0x10,-1,true,0x10);tick(0x40);
     assert(!picker::menu_open());
-    show();tick(0x4000,-1,true);tick(0x1000,-1,true);
+    show();tick(0x4000,-1,true);redraw();tick(0x1000,-1,true);
     assert(!picker::memory.manual);
-    retro_panel::open=true;tick(0x40,-1,true);
+    retro_panel::open=true;
+    for(int i=0;i<20;++i)tick(0x40,-1,true);
     assert(picker::menu_open());
-    retro_panel::open=false;tick(0x40,0,true);
+    retro_panel::open=false;tick(0x40,-1,true); // Ignore a stale press after closing.
+    redraw();tick(0x40,0,true);
     start();for(int i=0;i<9;++i)tick();
     assert(!picker::menu_open());tick(0x40); // Overlay unavailable.
+    show();
+    for(int i=0;i<100;++i){
+        tick(0,-1,true);tick(0,-1,true);tick(0,-1,true);
+        redraw(); // Healthy display, even with multiple logic ticks per frame.
+    }
+    assert(picker::menu_open());
+    picker::tick(8); // A draw failed after the menu was visible.
+    tick(0x40,-1,true);tick(0x1000,-1,true);
+    assert(!picker::memory.manual&&picker::menu_open());
+    redraw();tick(0x40,0,true);
+    show();
+    for(int i=0;i<8;++i){picker::tick(8);tick(0x40,-1,true);}
+    tick(0x40); // Native input passes through on the first timeout tick.
+    assert(!picker::menu_open()&&!picker::memory.next);
+    show();
+    for(int i=0;i<100;++i)tick(); // No presentations at all.
+    tick(0x40);assert(!picker::menu_open()&&!picker::memory.next);
     for(unsigned id:{0,76,77,109,110,114}){
         start();--stock[id];tick(0,-1,false,0,true);
         assert(!picker::menu_open());tick(0x40);
