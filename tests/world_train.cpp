@@ -4,15 +4,16 @@
 
 namespace rate=geo::engine_rate;
 namespace mem=geo::native_pose;
+namespace rail=rate::train;
 
 // Synthetic world data. No game process, renderer, or actual frame wait.
 static uint32_t pages[0x3000]{};
-static std::vector<BYTE> storage(16*4096);
+static std::vector<BYTE> storage(32*4096);
+static size_t used=0;
 template<class T> static T& cell(uint32_t address){
     assert(address/4096<std::size(pages)&&(address&4095)+sizeof(T)<=4096);
     auto& p=pages[address/4096];
     if(!p){
-        static size_t used=0;
         assert(used+4096<=storage.size());
         p=uint32_t(uintptr_t(storage.data()+used));used+=4096;
     }
@@ -79,14 +80,13 @@ static void native_tick(){
     assert(rate::world_stage_now()==0);
     assert(call(rate::world_limiter)==waits+1&&limits==waits+1&&!rate::sub);
 }
-// Follow an absolute route coordinate instead of accumulating walking input.
-// With the old half step the offset oscillates even at constant route speed.
+// Unknown route layouts must still receive the complete 30 Hz update.
 static int32_t target=0;
 static void __cdecl follow(void* cpu){
     cell<int32_t>(rate::world_values[0].address)=target;
     result(cpu,42);
 }
-static void timber_ride(){
+static void fallback(){
     rate::world_update_original=follow;
     auto& x=cell<int32_t>(rate::world_values[0].address);
     x=target=0;
@@ -105,6 +105,117 @@ static void timber_ride(){
     rate::world_update_original=move;
     begin(0,2);
 }
+// The engine samples the camera before the rail call, then draws from the
+// projector's output. Simulate both consumers and an actual guest stack.
+static constexpr uint32_t stack=0x13e00;
+static uint32_t first,desc,followed;
+static unsigned projects=0;
+static int car_count;
+static int step=0,script_seek=0;
+static int32_t view,drawn;
+static int64_t fraction;
+static bool bypass=false;
+static int64_t __stdcall divide(int64_t a,int64_t b){return a/b;}
+static void __cdecl project(void* cpu){
+    auto* r=(uint32_t*)cpu;
+    assert(cell<uint32_t>(r[0x2c/4]+4)==desc);
+    drawn=cell<int32_t>(followed);
+    // The entire consist should be in the same sample.
+    for(int i=0;i<car_count;++i){
+        const auto addr=first+i*rail::stride;
+        assert(cell<int32_t>(addr)==cell<int32_t>(first)+i*64);
+        assert(cell<int32_t>(addr+4)==-cell<int32_t>(addr));
+    }
+    ++projects;
+    r[1]=0xdeadbeef;
+    result(cpu,123);
+}
+static void __cdecl simulate(void* cpu){
+    for(int i=0;i<car_count;++i){
+        const auto addr=first+i*rail::stride;
+        cell<int32_t>(addr)+=step;cell<int32_t>(addr+4)-=step;
+        ++cell<int32_t>(addr+0x20); // independent route progress
+    }
+    result(cpu,++roaming);
+}
+static void __cdecl ride(void* cpu){
+    view=cell<int32_t>(rate::world_values[0].address)=cell<int32_t>(followed);
+    cell<int32_t>(rate::world_values[1].address)=-cell<int32_t>(followed+8);
+    cell<int32_t>(rate::world_values[2].address)=cell<int32_t>(followed+4);
+    auto& frame=cell<uint16_t>(rail::frame);
+    fraction=rail::fraction(int64_t(frame)*4096,128);
+    if(script_seek)frame=uint16_t(script_seek);
+    else ++frame;
+    if(!bypass){
+        uint32_t regs[64]{};regs[0x2c/4]=stack;regs[1]=99;
+        rate::sites::hook<0>(regs);
+        assert(regs[0]==roaming&&regs[1]==99&&regs[0x2c/4]==stack+4);
+    }
+    result(cpu,42);
+}
+static void ride_tick(){
+    assert(call(rate::world_update)==42);
+    rate::enter(rate::world_loop,2);
+    assert(!rail::showing&&!rail::inserted);
+}
+static void timber_ride(BYTE route,int length){
+    car_count=length;
+    cell<BYTE>(rail::rail)=route;
+    desc=rail::descriptors+(route==4?0x24:0);
+    first=rail::pool+(route==4?5*rail::stride:0);
+    followed=first+(route==1?1:2)*rail::stride;
+    cell<uint32_t>(desc+0x18)=first;cell<BYTE>(desc+2)=BYTE(length);
+    cell<uint32_t>(rail::script)=0x1234;
+    auto& frame=cell<uint16_t>(rail::frame);frame=0;
+    cell<uint32_t>(stack-4)=0;
+    for(int i=0;i<car_count;++i){
+        const uint32_t addr=first+i*rail::stride;
+        cell<int32_t>(addr)=-1024+i*64;
+        cell<int32_t>(addr+4)=-cell<int32_t>(addr);
+        cell<int32_t>(addr+8)=31;
+        cell<int32_t>(addr+0x20)=0;
+        cell<int8_t>(addr+0x2e)=i==car_count-1?-1:1;
+    }
+    rate::sites::original[0]=simulate;
+    rail::project=project;rail::divide=divide;
+    rate::world_update_original=ride;
+    rate::loop=rate::world_loop;rate::sub=1;
+    const auto count=roaming,draws=projects;
+    int endpoint=cell<int32_t>(followed),previous=endpoint;
+    for(int tick=0;tick<160;++tick){
+        begin(20,2);
+        assert(rail::enabled&&rate::sub==(tick&1));
+        step=tick<64?97:tick<96?0:-97;
+        if(!(tick&1)){previous=endpoint;endpoint+=step;}
+        const int expected=tick&1?previous+(endpoint-previous)/2:previous;
+        ride_tick();
+        assert(view==expected&&drawn==view&&cell<int32_t>(followed)==endpoint);
+        assert(cell<int32_t>(rate::world_values[0].address)==expected);
+        assert(cell<int32_t>(rate::world_values[1].address)==-31);
+        assert(cell<int32_t>(rate::world_values[2].address)==-expected);
+        assert(frame==(tick+2)/2&&fraction==tick*16);
+        assert(roaming==count+frame&&projects==draws+tick+1&&cell<int32_t>(followed+0x20)==frame);
+    }
+    assert(rail::blends==80&&rail::cuts==0);
+    // A real camera seek survives the second tick. A warp never interpolates.
+    step=32;begin(20,2);ride_tick();script_seek=123;
+    begin(20,2);ride_tick();assert(frame==123);script_seek=0;
+    step=40000;begin(20,2);ride_tick();assert(!rail::ready&&rail::cuts==1);
+    begin(20,2);ride_tick();assert(view==cell<int32_t>(followed));
+    // If a transition omits the route call, leave no transient coordinates.
+    step=-42;begin(20,2);ride_tick();endpoint=cell<int32_t>(followed);
+    bypass=true;begin(20,2);ride_tick();bypass=false;
+    assert(cell<int32_t>(followed)==endpoint&&!rail::ready);
+    begin(20,2);ride_tick();
+    rate::lent=true;rate::apply();begin(20,0);
+    assert(!rail::enabled&&!rail::ready);
+    rate::lent=false;rate::apply();begin(20,2);assert(!rate::sub);
+    cell<uint32_t>(desc+0x18)=first+1;begin(20,0);
+    cell<uint32_t>(desc+0x18)=first;cell<BYTE>(desc+2)=255;begin(20,0);
+    cell<BYTE>(desc+2)=BYTE(length);cell<int8_t>(first+0x2e)=-1;begin(20,0);
+    cell<BYTE>(rail::rail)=0;begin(0,2);
+    rate::world_update_original=move;rate::sites::original[0]=route_tick;
+}
 static void check_edition(){
     cell<uint32_t>(rate::world_models)=model;
     cell<uint32_t>(model+8)=clip;
@@ -115,7 +226,8 @@ static void check_edition(){
     for(uint32_t id=0;id<16;++id)begin(id,2);
     begin(23,2);begin(0x10010,2); // full-width selector
     for(uint32_t id:{32,33,40,48,49,50,64,66})begin(id,2);
-    timber_ride();
+    fallback();
+    for(BYTE route=1;route<=4;++route)for(int length:{3,5})timber_ride(route,length);
     for(uint32_t train=16;train<=22;++train){
         // Before boarding, alternating roaming ticks and half-step motion.
         begin(0,2);

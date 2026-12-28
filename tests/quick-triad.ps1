@@ -10,7 +10,7 @@ $compiler=(Get-Command $Zig -CommandType Application).Source
 $libs='-lopengl32','-lgdi32','-luser32','-lcomctl32','-lshell32','-lwinhttp','-ladvapi32'
 $cases='update_ready','field_movement','field_pose','field_dialogue','quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
        'incident_save','incident_storage','incident_state','incident_frame','incident_menu',
-       'world_train','field_fade','field_menu_stability','scene_fit','opening_layout','battle_results_layout',
+       'world_train','world_edge_clip','deck_native_fields','field_fade','field_menu_stability','scene_fit','opening_layout','battle_results_layout',
        'battle_qol','card_transition','frame_rate_settings','controller_shortcuts','filter_panel_resize','motion_settings'
 # Reborn uses a single settings mutex, so run the two suites sequentially.
 foreach($target in 'windows','deck'){

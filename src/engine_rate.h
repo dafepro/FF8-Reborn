@@ -384,6 +384,7 @@ static void __cdecl limiter(void* cpu){
     if(!active()||stage<3){limiter_original(cpu);deadline=0;return;}
     pace(cpu);
 }
+#include "train_motion.h"
 // World-map systems that keep their original 30 Hz cadence: they run on the
 // original tick only. None of them draws.
 namespace sites {
@@ -397,7 +398,18 @@ static const Gate world_gates[]={
 static void (__cdecl *original[std::size(world_gates)])(void*);static uint32_t last_result[std::size(world_gates)];
 template<int N> static void __cdecl hook(void* cpu){
     // On the added ticks the call is skipped and reports what its last real run reported.
-    if(sub&&loop==world_loop&&world_stage_now()>=2&&!(world_test&1)){*(uint32_t*)cpu=last_result[N];guest_return(cpu);return;}
+    if(sub&&loop==world_loop&&world_stage_now()>=2&&!(world_test&1)){
+        if constexpr(N==0)if(train::enabled)train::between(cpu);
+        *(uint32_t*)cpu=last_result[N];guest_return(cpu);return;
+    }
+    if constexpr(N==0){
+        if(train::enabled){
+            const bool captured=train::same_train()&&train::start.read(train::cars);
+            original[N](cpu);last_result[N]=*(uint32_t*)cpu;
+            train::after_route(cpu,captured);
+            return;
+        }
+    }
     original[N](cpu);last_result[N]=*(uint32_t*)cpu;
 }
 static void (__cdecl *const hooks[])(void*)={hook<0>,hook<1>,hook<2>,hook<3>};
@@ -462,7 +474,7 @@ static unsigned world_ticks=0;
 static constexpr Edition world_vehicle={0x20409e0,0x2544ac0};
 static int32_t vehicle_id=-1;
 static bool train_ride=false;
-static int world_stage_now(){return train_ride?0:world_stage;}
+static int world_stage_now(){return train_ride&&!train::enabled?0:world_stage;}
 static void (__cdecl *world_update_original)(void*);
 // The camera of the world map leans down while the walker is on some kinds of ground and comes back
 // up afterwards: 6 units a tick down, 4 a tick up, the way up held back for 60 ticks. Those are counts
@@ -506,8 +518,11 @@ static void __cdecl world_update(void* cpu){
     tilt_rate(effective>=2);
     if(effective<2){world_update_original(cpu);return;}
     remember(world_values);remember_models(world_models,world_clocks);
+    if(train::enabled)train::begin();
     world_update_original(cpu);
-    if(!(world_test&4))scale(world_values,2,world_test>>5);
+    if(train::enabled)train::finish();
+    // The first three entries are the absolute anchor of the followed car.
+    if(!(world_test&4))scale(world_values,2,(world_test>>5)|(train::enabled?7:0));
     if(!(world_test&8))scale_models(world_models,world_clocks,2);
 }
 // The world map times its small animations with the engine's frame counter
@@ -573,14 +588,20 @@ static void __cdecl world_clock(void* cpu){
     // The 3x booster can hand the limiter back during presentation. Keep
     // the ride latched through that handoff until the vehicle changes.
     const bool ride=!fixed&&rate==60&&vehicle_id>=16&&vehicle_id<=22;
-    if(ride!=train_ride){
+    train::Cars cars;
+    const bool smooth=ride&&world_stage==2&&sites::original[0]&&train::project&&
+        (!engine||cpu==(BYTE*)engine+train::cpu_rva)&&train::read_cars(cars);
+    if(ride!=train_ride||smooth!=train::enabled||(smooth&&!(cars==train::cars))){
         train_ride=ride;
+        train::enabled=smooth;train::cars=cars;train::ready=false;
+        train::blends=train::cuts=0;
         if(loop==world_loop)phase=sub=0;
         world_frames_held=0;
         for(auto& v:world_values){v.remainder=0;v.have=false;}
         for(auto& c:world_clocks)c={};
         deadline=last_tick=paced_at=0;
-        log(ride?"world train: using native ride timing\n":"world train: returned to selected world timing\n");
+        log(!ride?"world train: returned to selected world timing\n":
+            smooth?"world train: 60 FPS with native rail timing\n":"world train: using native ride timing\n");
     }
     if(world_stage_now()){guest_return(cpu);return;}
     world_clock_original(cpu);
@@ -636,6 +657,11 @@ static bool install(){
         return true;
     };
     for(const auto& site:sites)if(!redirect(site))return false;
+    // An unknown train projector or camera call keeps native ride timing
+    // without disabling the rest of the frame-rate option.
+    const auto projection=train::projection_site();
+    if(matches(projection)&&matches(train::fraction_site)&&redirect(train::fraction_site))
+        train::project=reinterpret_cast<decltype(train::project)>(base_address+projection.target);
     if(efigs()){
         for(const auto& site:gameplay)if(!redirect(site))return false;
         for(const auto& site:field_movement::sites)if(!redirect(site))return false;
