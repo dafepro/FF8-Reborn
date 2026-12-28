@@ -59,6 +59,8 @@ static void actors(std::string& out){
     if(!count||uint64_t(list)+count*0x264u>0x100000000ULL)return;
     uint16_t player=0xffff;
     read(engine_rate::player_index,player);
+    uint16_t field=0;
+    const bool known_field=read(engine_layout->field,field);
     unsigned shown=0;
     // Prefer the player even when their index falls outside the first eight.
     for(unsigned n=0;n<=count&&shown<8;++n){
@@ -76,6 +78,17 @@ static void actors(std::string& out){
         line(out,"  actor=%u%s model=%u xyz=%.2f,%.2f,%.2f speed=%d cursor=%d step=%d range=[%d,%d) loop=%d",
              i,i==player?" player":"",unsigned(slot),pos[0]/4096.,pos[1]/4096.,pos[2]/4096.,speed,
              anim.cursor,anim.step,anim.first,anim.end,bool(flags&0x2000));
+        // Locomotion advances the model independently of the script cursor.
+        // Distinguish the actor's native rate from a temporary 60 Hz half.
+        engine_rate::ActorClip clip{};
+        uint16_t cursor;
+        if(known_field&&clip.read_actor(actor,field)&&clip.read_clip()&&read(clip.model+0x52,cursor)){
+            const auto& pending=engine_rate::steps[i];
+            const bool split=engine_rate::steps_halved&&pending.full&&pending.written==anim.step&&
+                             clip.same_actor(pending.owner);
+            line(out,"    model_cursor=%d clip_length=%d full_step=%d split=%d",
+                 cursor,clip.length,split?pending.full:anim.step,split);
+        }
     }
 }
 #endif

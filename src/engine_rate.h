@@ -52,28 +52,36 @@ static unsigned entity_count(uint32_t& list){
     if(list>UINT32_MAX-0x264*std::min<unsigned>(count,32))return 0;
     return std::min<unsigned>(count,32);
 }
-// A field can replace the entity list or recycle an entry between ticks.
-// A half step belongs to the particular actor and clip we wrote it for.
-struct ActorClip {
-    uint32_t actor,model,data;
-    uint16_t field_id,script_id,length;
+// The animation step belongs to the actor. Walk, run and idle can replace
+// the clip on the same model without writing a new step.
+struct FieldActor {
+    uint32_t actor,model;
+    uint16_t field_id,script_id;
     uint8_t slot;
-    bool read(uint32_t address,uint16_t id){
+    bool read_actor(uint32_t address,uint16_t id){
         actor=address;field_id=id;script_id=0;
+        return native_pose::fetch(actor+0x256,&slot,1)&&slot<32&&
+            native_pose::fetch(models+4u*slot,&model,4)&&model&&model<=UINT32_MAX-0x54&&
+            (!efigs()||native_pose::fetch(actor+quick_rematch::script,&script_id,2));
+    }
+    bool same_actor(const FieldActor& c)const{
+        return actor==c.actor&&field_id==c.field_id&&script_id==c.script_id&&slot==c.slot&&model==c.model;
+    }
+};
+struct ActorClip : FieldActor {
+    uint32_t data;
+    uint16_t length;
+    bool read_clip(){
         struct {uint32_t data;uint16_t length,bones;} clip;
-        if(!native_pose::fetch(actor+0x256,&slot,1)||slot>=32||
-           !native_pose::fetch(models+4u*slot,&model,4)||!model||model>UINT32_MAX-0x54||
-           !native_pose::fetch(model+8,&clip,sizeof(clip))||!clip.data||
-           (efigs()&&!native_pose::fetch(actor+quick_rematch::script,&script_id,2)))return false;
+        if(!native_pose::fetch(model+8,&clip,sizeof(clip))||!clip.data)return false;
         data=clip.data;length=clip.length;
         return true;
     }
     bool operator==(const ActorClip& c)const{
-        return actor==c.actor&&field_id==c.field_id&&script_id==c.script_id&&slot==c.slot&&
-            model==c.model&&data==c.data&&length==c.length;
+        return same_actor(c)&&data==c.data&&length==c.length;
     }
 };
-struct HalfStep {ActorClip clip;int16_t full,written;};
+struct HalfStep {FieldActor owner;int16_t full,written;};
 static HalfStep steps[32];static bool steps_halved=false;
 // On the inserted tick a step of 5 takes its remaining 3. On the next
 // native tick, restore 5 only if the game still holds our exact last write.
@@ -86,10 +94,12 @@ static void finish_steps(bool inserted){
         auto& s=steps[i];
         if(!s.full)continue;
         ActorClip clip;
-        if(!clip.read(list+i*0x264,id)||!(clip==s.clip)){s.full=0;continue;}
+        if(!clip.read_actor(list+i*0x264,id)||!clip.same_actor(s.owner)){s.full=0;continue;}
         auto step=(int16_t*)native_pose::writable_guest(clip.actor+0x208,2);
         if(!step||*step!=s.written){s.full=0;continue;}
-        if(!inserted)*step=s.full;
+        // Never leave a temporary half as the next script's starting rate.
+        // A one-frame pose needs the whole step immediately.
+        if(!inserted||!clip.read_clip()||clip.length<=16){*step=s.full;s.full=0;}
         else if(s.full&1)*step=s.written=int16_t(s.full-s.full/2);
     }
     if(inserted)for(unsigned i=count;i<32;++i)steps[i].full=0;
@@ -156,7 +166,7 @@ static void script_positions(bool after){
     if(!count||!native_pose::fetch(engine_layout->field,&id,2))return;
     for(unsigned i=0;i<count;++i){
         ScriptPose p{};
-        if(!p.read(list+i*0x264,id)||!native_pose::fetch(p.model+0x52,&p.position,2))continue;
+        if(!p.read_actor(list+i*0x264,id)||!p.read_clip()||!native_pose::fetch(p.model+0x52,&p.position,2))continue;
         if(after&&p.length>16){
             // Single-frame poses require a whole position. Reuse the clip
             // lookup above for all other actors, including followers.

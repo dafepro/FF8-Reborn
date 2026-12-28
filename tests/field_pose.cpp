@@ -105,8 +105,39 @@ static void step_lifetime(){
         cell<uint32_t>(rate::models+4*slot)=model+0x100;
         cell<uint32_t>(model+0x108)=data;cell<uint16_t>(model+0x10c)=64;
     });
-    replaced([&]{cell<uint32_t>(model+8)=data+2048;});
-    replaced([&]{cell<uint16_t>(model+0xc)=48;});
+    // Walk and run replace the animation on the same actor, without a
+    // speed write. Each pair must still add up to one full native step.
+    auto& pointer=cell<uint32_t>(model+8);
+    auto& length=cell<uint16_t>(model+0xc);
+    for(int speed:{16,17,-17,1,-1})for(bool after_second:{false,true}){
+        step_case(speed);rate::odd=true;
+        for(int tick=0;tick<30;++tick){
+            rate::entities(cpu);
+            assert(observed==speed);
+            const int first=step;
+            if(after_second)rate::entities(cpu);
+            if(tick%2)pointer=pointer==data?data+2048:data;
+            else length=length==64?48:64;
+            if(!after_second)rate::entities(cpu);
+            assert(first+step==speed);
+        }
+        rate::restore_steps();assert(step==speed);
+    }
+    // Entering a one-frame idle or temporarily unloading the animation
+    // must return the whole rate even before the next script pass.
+    for(bool idle:{false,true}){
+        step_case(16);rate::odd=true;rate::entities(cpu);
+        if(idle)length=16;else pointer=0;
+        rate::entities(cpu);assert(step==16);
+        step=8;rate::restore_steps();assert(step==8);
+    }
+    // A real speed write wins on a clip switch. Changing to 3x during
+    // another switch must give the game the original rate immediately.
+    step_case(16);rate::odd=true;rate::entities(cpu);
+    pointer=data+2048;step=6;rate::entities(cpu);rate::restore_steps();assert(step==6);
+    step_case(16);rate::odd=true;rate::entities(cpu);
+    pointer=data+2048;assert(rate::lend(true));rate::entities(cpu);
+    assert(observed==16&&step==16);assert(rate::lend(false));
     for(int n:{-32768,-17,-1,1,2,17,32767}){
         step_case(n);rate::odd=true;rate::entities(cpu);
         assert(observed==n&&step==n/2);

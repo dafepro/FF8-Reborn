@@ -55,12 +55,23 @@ int main(){
     put<int16_t>(player+0x1fe,23);put<uint16_t>(player+0x206,32);
     put<int16_t>(player+0x208,-1);put<uint16_t>(player+0x20a,16);
     put<uint16_t>(player+0x20c,64);put<uint32_t>(player+0x160,0x2000);
+    constexpr uint32_t model=0x15000;
+    put<uint32_t>(rate::models+4*4,model);put<uint32_t>(model+8,0x12345678);
+    put<uint16_t>(model+0xc,192);put<uint16_t>(model+0x52,80);
+    auto& pending=rate::steps[9];
+    assert(pending.owner.read_actor(player,2));
+    pending.full=-3;pending.written=-1;rate::steps_halved=true;
     auto before=storage;
     report=incident_state::snapshot();
     assert(storage==before&&report.size()<4096&&!has("abcdef12")&&!has("2882400018"));
     assert(has("window=0 ready=1 choice=0 locked=0 sync=1")&&has("window=1 ready=0 choice=1 locked=1 sync=0"));
     assert(has("actor=9 player model=4 xyz=-1.00")&&has("speed=23 cursor=32 step=-1 range=[16,64) loop=1"));
     assert(has("actor=6 ")&&!has("actor=7 "));
+    assert(has("model_cursor=80 clip_length=192 full_step=-3 split=1")&&!has("305419896"));
+    ++pending.owner.field_id;
+    report=incident_state::snapshot();
+    assert(has("full_step=-1 split=0")&&storage==before);
+    rate::steps_halved=false;
 
     std::memcpy(room.name,"ABCDEFGHIJKL",12);
     current.mode=0;current.layout_override=1;current.travel=Frame::Travel::fade;
