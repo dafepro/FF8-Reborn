@@ -1,6 +1,10 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.2** combines Reborn 1.7.6 with four Triple Triad features, two battle options and fixes for field movement, animation and dialogue. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.3** combines Reborn 1.7.6 with four Triple Triad features, two battle options and fixes for field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Backgrounds and menus
+
+When HD backgrounds are enabled, the outgoing room keeps its HD textures until its fade ends. In widescreen menus, opening an overwrite prompt leaves the save slots in place. Moving the pointer or changing the length of help text no longer shifts the whole page. Field dialogue and battle commands keep the gameplay framing when they are the only visible layer on the gameplay canvas.
 
 ## Field movement at 60 FPS
 
