@@ -16,11 +16,20 @@ import zipfile
 ENGINE = "b0097e4edd96fa2c32745b04328939eb8d182c2e89121d51405bc486b13f9108"
 AUDIO = "20179b6187e278f07b7373465d49d167a7e298f4bca40c1b28d70d8d984191d9"
 RELEASES = {
+    "ef47be5f0453c763fe47de68e763443f48449c6f9609a9f9087c279c2f5629dc",  # Quick Triad 212f4c0
     "44684947f44bdbafb992bd4ff6fcda6ff0478b147cdbbf590a40b5c151946bc4",  # Quick Triad 8f5689c
     "04efb5f9c98a5924a4869ea2facffacd42ae153051245976363329672bfebaef",  # Quick Triad aadafac
     "4a31942a630b34433d8770fa9a001e1e5f53309a975a479239b69a16b13d3482",  # Quick Triad d651c9a
     "d8d38a7d13e920dbf48290b0a7f343ac30c5cfe0e794c59c3184a7bcfb0acb86",  # Quick Triad 2a44a85
-    "380257a1b993e427547f3a7e3a1b443073a411e50aae92e927a26b2bbc77b910",  # Reborn v1.7.2-deck.1
+    "cc62f33084e4ba60788b7caaac907c6d5c686e13162f35b935701c25c5392e4c",  # v1.7.6-deck.1
+    "70ecfa91fd3cfce4f1b3d4e30314b0b37c07bf1e87a34b130418204bb106be94",  # v1.7.5-deck.1
+    "a58ba22764b9383516d548f9c6490f367d71c9223019ecca8f61daeab621a479",  # v1.7.4-deck.1
+    "25ba4b5b209d06a290795fa360272994d32955b2ec5cbabdb6f30d9a7baa5803",  # v1.7.3-deck.1
+    "d81432e21bb2e451aa5801f765b4ecfb0bac694901bd90e6f7815b0ed955c7ed",  # v1.7.2-deck.4
+    "3197e5d7269686f3dcafbee0f19c2f7c4a9de172cbfbd01d911dd69aac3b3ecc",  # v1.7.2-deck.3
+    "99ed15819e3f06e45b89f226b4343e3cfd7c3c59f6f4bc40ce8a9e27e31972a8",  # v1.7.2-deck.2
+    "380257a1b993e427547f3a7e3a1b443073a411e50aae92e927a26b2bbc77b910",  # v1.7.2-deck.1
+    "0d0846ddde5efe49d12563cc0f1a4377504eaacc41109b112a33168cb97aca88",  # v1.7.1-deck.1
     "0fbd52d949f398900e06492463c8a5171dee52ee1e0986db8283391da628f501",
     "d29e097088e438f595a06fe8dbef0bba8ad1e0b7f1c456fe8b09d3238970d0b9",
     "c0c5685449c3b25c9e75194023123e95b290e0bd9365e055cfb3230b4e7daf40",
@@ -104,6 +113,16 @@ def game_folder(library):
         return None
     game = apps / "common" / name
     return game.resolve() if (game / "FFVIII_EFIGS.dll").is_file() else None
+
+
+def chosen_game(folder):
+    """The game for a folder picked by hand: the library, anything inside it, or the drive it is on."""
+    folder = Path(folder)
+    for library in (folder, *folder.parents, folder / "SteamLibrary", folder / "Steam"):
+        game = game_folder(library)
+        if game:
+            return game
+    return None
 
 
 def game_running():
@@ -269,9 +288,9 @@ def graphical_install(games):
         folder = dialog("--file-selection", "--directory", "--title=Choose the Steam library containing steamapps")
         if not folder:
             return
-        game = game_folder(Path(folder))
+        game = chosen_game(folder)
         if not game:
-            raise ValueError("FFVIII Remastered was not found in this library. Choose the folder containing steamapps.")
+            raise ValueError("FFVIII Remastered was not found in this folder. Choose the folder containing steamapps.")
     elif len(games) == 1:
         game = games[0]
     else:

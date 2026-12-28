@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include "update_version.h"
+#include "quick_triad_version.h"
 
 namespace update_slots {
 constexpr size_t max_size=64u*1024*1024;
@@ -20,7 +20,7 @@ struct Identity {
 // cannot cross channels or claim a version other than the one it runs.
 constexpr uint32_t platform_id(const char* channel){return channel[0]=='d'?2u:1u;}
 extern "C" __declspec(dllexport) const Identity FF8RebornUpdateIdentity={
-    "FF8-Reborn-Renderer-v1",update_version::build,platform_id(update_version::channel)};
+    "FF8-Quick-Triad-v1",update_version::build,platform_id(update_version::channel)};
 
 struct Handle {
     HANDLE value;
@@ -125,7 +125,7 @@ inline bool valid_payload(const unsigned char* data,size_t size,const char* chan
     const auto* nt=data+dos.e_lfanew;DWORD signature;IMAGE_FILE_HEADER header;
     memcpy(&signature,nt,sizeof(signature));memcpy(&header,nt+sizeof(signature),sizeof(header));
     if(signature!=IMAGE_NT_SIGNATURE||header.Machine!=IMAGE_FILE_MACHINE_I386||!(header.Characteristics&IMAGE_FILE_DLL))return false;
-    const Identity expected={"FF8-Reborn-Renderer-v1",build,platform_id(channel)};
+    const Identity expected={"FF8-Quick-Triad-v1",build,platform_id(channel)};
     const auto* bytes=reinterpret_cast<const unsigned char*>(&expected);
     return std::search(data,data+size,bytes,bytes+sizeof(expected))!=data+size;
 }

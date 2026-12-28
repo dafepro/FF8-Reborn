@@ -286,6 +286,13 @@ int main(){
     // Supported Steam builds have an extra section. Exercise its own
     // drawing path and resize the feedback tile across message changes.
     display_settings.engine_ready=true;
+    engine_layout=&engine_layouts[1];
+    demand(retro_panel::section_count()==3&&retro_panel::editable(display_settings.retro,retro_panel::FPS),
+           "Japanese engine keeps frame rate controls without the gameplay tab");
+    for(auto id:retro_panel::gameplay_order)
+        demand(!retro_panel::editable(display_settings.retro,id),"Japanese engine cannot edit gameplay options");
+    engine_layout=&engine_layouts[0];
+    demand(retro_panel::section_count()==4,"EFIGS engine has the gameplay tab");
     retro_panel::focus_section(retro_panel::Section::Gameplay);
     for(int scale:{70,100,150}){
         display_settings.menu_scale=scale;

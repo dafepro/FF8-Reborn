@@ -6,9 +6,10 @@
 // present. Nothing is built from finished images; every frame is the
 // engine's own projection of its own models.
 namespace battle {
-static constexpr uint32_t camera_at=0x1d97778,frame_at=0x1d8e04c,prim_at=0x1d8e054,prim_limit_at=0x1d969a8,
-    pool_base=0x1c48828,pool_size=0x60000,pool_at=0x1ca8828,sky_at=0x1d96da4,stage_block=0x1d98980,ot_start=0x4484;
-static constexpr uint32_t stage_draw_rva=0x7d5020,actor_draw_rva=0x7dd150,mesh_rva=0x7f9310,mesh_flag=0xb8b9f8;
+static constexpr Edition camera_at={0x1d97778,0x229b858},frame_at={0x1d8e04c,0x229212c},prim_at={0x1d8e054,0x2292134},prim_limit_at={0x1d969a8,0x229aa88},
+    pool_base={0x1c48828,0x214e7c0},pool_at={0x1ca8828,0x21ae7c0},sky_at={0x1d96da4,0x229ae84},stage_block={0x1d98980,0x229ca60};
+static constexpr uint32_t pool_size=0x60000,ot_start=0x4484;
+static constexpr Edition stage_draw_rva={0x7d5020,0x80f550},actor_draw_rva={0x7dd150,0x817680},mesh_rva={0x7f9310,0x833840},mesh_flag={0xb8b9f8,0xd8f718};
 static uint32_t rd32(uint32_t address){uint32_t v=0;native_pose::fetch(address,&v,4);return v;}
 static void wr32(uint32_t address,uint32_t v){store(address,(const BYTE*)&v,4);}
 static uint32_t& reg(void* cpu,unsigned offset){return *(uint32_t*)((BYTE*)cpu+offset);}
@@ -215,24 +216,37 @@ static uint32_t guest(void* cpu,uint32_t rva,uint32_t stack,std::initializer_lis
 // What the battle loop does between drawing its table and starting the next
 // frame: flush the driver's layers, present, clear, begin the next scene.
 static void present_and_begin(void* cpu,uint32_t stack){
-    const uint32_t object=guest(cpu,0x9f410,stack,{});
-    if(!object)return;
-    if(!rd32(0x1cff844)){
-        guest(cpu,0x2fe020,stack,{});guest(cpu,0x2441a0,stack,{});
-        guest(cpu,0x104830,stack,{1,object});guest(cpu,0x305f20,stack,{});
+    uint32_t object=guest(cpu,at(0x9f410,0xa0130),stack,{});
+#ifdef GEO_QA_FULL
+    // Test builds only: the display object as a Steam Deck has shown it.
+    static const bool no_object_test=GetFileAttributesA("FF8_geometry_noobject_test.enabled")!=INVALID_FILE_ATTRIBUTES;
+    if(no_object_test)object=0xffffffffu;
+#endif
+    // The engine's display object is not always usable: a Steam Deck closed as a battle started, with
+    // the engine reading through a bad one in the first call below. Without it this in-between
+    // frame is simply not shown; the tick's last frame is presented by the game itself.
+    uint32_t probe=0;
+    if(!object||!native_pose::fetch(object+0xa74,&probe,4)){
+        static unsigned told=0;
+        if(told<4){++told;char line[120];snprintf(line,sizeof(line),"engine battle: no display object (%08x), in-between frame not shown\n",object);log(line);}
+        return;
     }
-    wr32(0x1b477f4,0);
-    guest(cpu,0x104a90,stack,{object});
+    if(!rd32(at(0x1cff844,0x22057dc))){
+        guest(cpu,at(0x2fe020,0x311130),stack,{});guest(cpu,at(0x2441a0,0x244e50),stack,{});
+        guest(cpu,at(0x104830,0x105550),stack,{1,object});guest(cpu,at(0x305f20,0x319e20),stack,{});
+    }
+    wr32(at(0x1b477f4,0x204d78c),0);
+    guest(cpu,at(0x104a90,0x1057b0),stack,{object});
     // The outer loop presents after the frame handler returns (41DF0C).
-    {const uint32_t wanted=rd32(object+0xb88);wr32(object+0xb88,1);guest(cpu,0x100e00,stack,{object});wr32(object+0xb88,wanted);}
+    {const uint32_t wanted=rd32(object+0xb88);wr32(object+0xb88,1);guest(cpu,at(0x100e00,0x101b20),stack,{object});wr32(object+0xb88,wanted);}
     const bool own=!rd32(object+0xba8);
-    if(own)guest(cpu,0x2190d0,stack,{0,0,0x280,0x1e0});
+    if(own)guest(cpu,at(0x2190d0,0x219d70),stack,{0,0,0x280,0x1e0});
     const uint32_t color=stack+0xc0,black[4]={0,0,0,0x3f800000};
     store(color,(const BYTE*)black,16);
-    guest(cpu,0x101d90,stack,{color,object});
-    guest(cpu,0x1013c0,stack,{1,1,1,object});
-    if(own)guest(cpu,0x2190d0,stack,{rd32(0x1a7764c),rd32(0x1a77648),rd32(0x1a77654),rd32(0x1a77650)});
-    guest(cpu,0x104960,stack,{0,object});
+    guest(cpu,at(0x101d90,0x102ab0),stack,{color,object});
+    guest(cpu,at(0x1013c0,0x1020e0),stack,{1,1,1,object});
+    if(own)guest(cpu,at(0x2190d0,0x219d70),stack,{rd32(at(0x1a7764c,0x1f7d16c)),rd32(at(0x1a77648,0x1f7d168)),rd32(at(0x1a77654,0x1f7d174)),rd32(at(0x1a77650,0x1f7d170))});
+    guest(cpu,at(0x104960,0x105680),stack,{0,object});
 }
 struct Saved {uint32_t address;std::vector<BYTE> bytes;};
 static std::vector<Saved> live;
@@ -490,16 +504,33 @@ static bool first=false;
 // fifteenth of a second (an effect of thousands of pieces, which the engine draws anew for each
 // frame). The battle keeps its speed; the frames left out are the in-between ones.
 static int frames_per_tick=4,showing=4;
+// Four frames a tick make 60 a second, two make 30 (the menu's choice).
+static int most_frames(){return rate==30?2:4;}
 static unsigned over_ticks=0,under_ticks=0,stat_reduced=0;
+static BattleCost& cost=battle_cost;
 static double left_at=0,left_swap=0;
 // Whether the tick being drawn is shown blended from the one before (not across a camera cut).
 static bool blending=false;
 // Where in the frame being captured the engine's own pass began and ended.
 static size_t draw_begin=0,draw_end=0;
 static void (__cdecl *draw_original)(void*);
+#ifdef GEO_QA_FULL
+static bool qa_ignore_stack(){static const bool on=GetFileAttributesA("FF8_geometry_writecopy_test.enabled")!=INVALID_FILE_ATTRIBUTES;return on;}
+#endif
 static void __cdecl draw(void* cpu){
     if(battle_stage<2){draw_original(cpu);return;}
     const uint32_t entry=reg(cpu,0x2c),list=rd32(entry+4);
+    // The engine is called below with arguments left on its stack. If they cannot be written there,
+    // the tick is drawn once, as the game does.
+    if(!native_pose::writable_guest(entry-0x120,4)||!native_pose::writable_guest(entry-0x100,4)){
+#ifdef GEO_QA_FULL
+        if(!qa_ignore_stack())
+#endif
+        {
+        static bool told=false;if(!told){told=true;log("engine battle: the engine's stack cannot be written, battles keep the game's own frames\n");}
+        draw_original(cpu);return;
+        }
+    }
     Generation& built=current();see_camera(built);
     built.frame=rd32(frame_at);built.prim_end=rd32(prim_at);built.prim_limit=rd32(prim_limit_at);
     Generation* g=nullptr;const Generation* p=nullptr;
@@ -539,27 +570,34 @@ static void __cdecl draw(void* cpu){
     // Since the last tick was drawn: the game's own step and the showing of its last frame.
     // Time inside the system's swap is left out, where vertical sync waits for the screen.
     const double entered=now(),logic=left_at>0&&entered-left_at<.5?std::max(0.,entered-left_at-(real_swap_seconds-left_swap)):0;
-    // Another battle, or this one after a pause, starts from four again.
-    if(entered-left_at>=.5){frames_per_tick=4;over_ticks=under_ticks=0;}
+    // Another battle, or this one after a pause, starts from all of them again.
+    if(entered-left_at>=.5){frames_per_tick=most_frames();over_ticks=under_ticks=0;}
     // With the game's speed-up on, a tick lasts a third as long and is shown in one frame.
     const bool fast=boosted();
     const int shown=fast?1:frames_per_tick,stride=4/shown;double work=-real_swap_seconds;const unsigned late_before=late_frames;
-    if(shown<4&&!fast)++stat_reduced;
+    if(shown<most_frames()&&!fast)++stat_reduced;
     showing=shown;
     for(int k=stride;k<=4;k+=stride){
         wait_frame(fast?45.:15.*shown);
         const double began=now();
         if(g)render(cpu,entry-0x100,list,*g,p,k/4.f,pool_top,scratch_end);
+        const double rendered=now();cost.redraw+=rendered-began;
         if(k==4)for(auto it=live.rbegin();it!=live.rend();++it)store(it->address,it->bytes.data(),it->bytes.size());
         if(g)list_primitives(list,g->prim_end,scratch_end);else listed_set=false;
         reg(cpu,0x2c)=entry;
         phase=k;first=k==stride;
+        const double walked=now();cost.list+=walked-rendered;
         draw_begin=building.ops.size();
+        
         draw_original(cpu);++stat_frames;
+
         draw_end=building.ops.size();
-        if(k<4)present_and_begin(cpu,entry-0x100);
+        const double drawn=now();cost.draw+=drawn-walked;
+        if(k<4){const double swapped=real_swap_seconds;present_and_begin(cpu,entry-0x100);cost.present+=now()-drawn-(real_swap_seconds-swapped);
+        }
         work+=now()-began;
     }
+    ++cost.ticks;cost.frames+=shown;cost.logic+=logic;cost.late+=late_frames-late_before;
     // Three ticks in a row whose frames came late halve the frames (a late tick or two is a file
     // being read, not the scene). Four ticks in which twice as many would have fitted, by what
     // each frame cost, bring them back.
@@ -567,7 +605,7 @@ static void __cdecl draw(void* cpu){
         work+=real_swap_seconds;
         const double tick=1./15,each=std::max(0.,work)/shown;const unsigned late=late_frames-late_before;
         if(shown>1&&late>=(unsigned)std::max(1,shown-1)){under_ticks=0;if(++over_ticks>=3){frames_per_tick=shown/2;over_ticks=0;}}
-        else if(shown<4&&!late&&shown*2*each+logic<tick*.85){over_ticks=0;if(++under_ticks>=4){frames_per_tick=shown*2;under_ticks=0;}}
+        else if(shown<most_frames()&&!late&&shown*2*each+logic<tick*.85){over_ticks=0;if(++under_ticks>=4){frames_per_tick=shown*2;under_ticks=0;}}
         else over_ticks=under_ticks=0;
     }
     left_at=now();left_swap=real_swap_seconds;
@@ -589,7 +627,7 @@ static void report(char* line,size_t size){
 // engine's own drawing routines receive the position half a step further.
 namespace encounter {
 using battle::rd32;using battle::wr32;using battle::reg;
-static constexpr uint32_t counter_at=0x204e2e8;
+static constexpr Edition counter_at={0x204e2e8,0x25523c8};
 static unsigned fine=0,count=0,frames=0;static float fraction=0;static double stepped_at=0;
 static void (__cdecl *original[2])(void*);
 static void (__cdecl *spin_original)(void*);
@@ -597,7 +635,8 @@ static void (__cdecl *wipe_original)(void*);
 static void (__cdecl *flash_original)(void*);
 static void (__cdecl *color_original)(void*);
 template<int N> static void __cdecl step(void* cpu){
-    if(battle_stage<2){original[N](cpu);return;}
+    // At 30 it is the game's own: it already draws the swirl 30 times a second.
+    if(battle_stage<2||rate==30){original[N](cpu);return;}
     count=rd32(reg(cpu,0x2c)+4);
     if(boosted()){
         // The game's speed-up: its swirl takes a step every 11 ms. Whole steps, 90 a second, the counter left to the game.

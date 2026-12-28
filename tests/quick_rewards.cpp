@@ -139,7 +139,7 @@ static void invalid(unsigned side){
 static void __cdecl count_tick(void* context){++*static_cast<int*>(context);}
 static void limiter(){
     // As in deck_native_fields, provide only the two pages used by this path.
-    std::vector<BYTE> module(0x1897000);
+    std::vector<BYTE> module(0x18b0000);
     BYTE mode[4096]{};
     Page data;
     geo::engine=reinterpret_cast<HMODULE>(module.data());
@@ -165,6 +165,21 @@ static void limiter(){
             check(data==expected&&calls==1,"scene, setting or limiter mismatch");
         }
     }
+    // v1.7.6 also runs the frame limiter on JP. Even a page matching the
+    // EFIGS trade data at the EFIGS address must stay untouched there.
+    engine_layout=&engine_layouts[1];
+    table=reinterpret_cast<DWORD*>(module.data()+engine_layout->guest_pages);
+    table[engine_layout->mode>>12]=DWORD(uintptr_t(mode));
+    table[page>>12]=DWORD(uintptr_t(data.data()));
+    mode[engine_layout->mode&4095]=8;
+    geo::enabled=geo::display_settings.engine_ready=geo::display_settings.quick_rewards=true;
+    data=trade(1,31,0);
+    const auto original=data;
+    int calls=0;
+    geo::native_pose::guest_pages_begin_frame();
+    geo::engine_rate::battle_limiter(&calls);
+    check(data==original&&calls==1,"JP must use the native trade limiter");
+    engine_layout=&engine_layouts[0];
     geo::engine=nullptr;
 }
 #endif

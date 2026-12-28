@@ -39,7 +39,7 @@ int main(){
     rate::entities_original=script;
     rate::test=true;
     rate::field=true;
-    rate::select(true);
+    rate::select(60);
     for(int i=0;i<120;++i)tick();
     assert(scripts==60&&step(runner)==0);
     tick();tick();
@@ -65,10 +65,13 @@ int main(){
         assert(rate::lend(false));
         tick();
         assert(step(runner)==3250&&saved==6500);
-        rate::select(false);
+        rate::select(30);
         tick();
         assert(step(runner)==6500&&current==saved);
-        rate::select(true);
+        rate::select(0);
+        tick();
+        assert(step(runner)==6500&&current==saved);
+        rate::select(60);
     }
     rate::field=false;
     assert(step(runner)==6500);

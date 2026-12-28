@@ -10,7 +10,7 @@ From the repository root, point the script to the include directory containing `
 
 The outputs are `dist/FF8-Reborn-Setup.exe` for Windows, `dist/FF8-Reborn-Deck-Setup` for the SteamOS desktop and `dist/FF8-Reborn-Deck.pyz` for the Linux command line. The SteamOS executable is a static x86-64 Linux launcher with the Python installer archive appended. It opens the bundled installer with the system Python and displays Zenity dialogs. The SteamOS packages embed `dist/deck/libvgmstream.dll`, compiled with `GEO_STEAM_DECK` for Proton. The Windows installer embeds the standard renderer. The original game, Steamworks runtime and original audio library come from the user's Steam installation.
 
-The renderer and filter are in `src/`. The setup window and installation checks are in `installer/`. Steam ownership is checked using the game's initialized Steam session. [Steamworks ownership API](https://partner.steamgames.com/doc/api/ISteamApps#GetAppOwner).
+The renderer and filter are in `src/`. The setup window and installation checks are in `installer/`. On the Steam edition, ownership is checked using the game's initialized Steam session; the GOG edition, recognized by its engine, has no DRM and is not asked. [Steamworks ownership API](https://partner.steamgames.com/doc/api/ISteamApps#GetAppOwner).
 
 ## Renderer builds
 
@@ -41,10 +41,6 @@ The download keeps its place in `FF8_texhd.download` next to the game and the un
 
 To test without GitHub, build with `-DGEO_TEXTURE_TEST_ORIGIN`: that build reads the list and the pieces over plain HTTP from `127.0.0.1` on the port in the environment variable `FF8_TEXTURE_TEST_PORT`, at the same paths. Never ship that build.
 
-## Troubleshooting a Steam Deck black flash
-
-For a pre-display trace of battle interpolation, close FFVIII and create an empty file named `FF8_geometry_output_probe.enabled` next to `FFVIII.exe`. With **30 FPS** selected, the Deck renderer samples small regions of completed battle frames before presentation. Reproduce the flash, close FFVIII and look for `Deck dark output` in `FF8_geometry.log`. Each entry identifies the scene, tick and drawing pass. Gamescope and the physical display process the image after this point. Remove the marker after testing to disable sampling.
-
 ## Steam Deck regression tests
 
 The Deck DLL targets the Zen 2 CPU in both Deck models and disables floating-point contraction to preserve the camera calculations. To run the regression tests, open PowerShell at the repository root and set `$GlewInclude` to the GLEW include directory used for the renderer build.
@@ -54,7 +50,7 @@ $libs = '-lopengl32','-lgdi32','-luser32','-lcomctl32','-lwinhttp','-ladvapi32'
 foreach ($file in Get-ChildItem tests -Filter '*.cpp') {
     $test = $file.BaseName
     $defines = @('-DGEO_STEAM_DECK')
-    if ($test -eq 'deck_native_fields') { $defines += '-DGEO_NATIVE_CAPTURE' }
+    if ($test -notin 'transfer_meter','texture_download') { $defines += '-DGEO_NATIVE_CAPTURE' }
     zig c++ -target x86-windows-gnu -march=znver2 -ffp-contract=off -std=c++17 -O2 -UNDEBUG @defines "-I$GlewInclude" $file.FullName -o "dist/$test.exe" @libs
     if ($LASTEXITCODE) { throw "$test build failed" }
     & "./dist/$test.exe"

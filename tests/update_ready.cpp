@@ -27,7 +27,7 @@ struct UpdateFixture {
         demand(file.valid(),"test image");
         payload.resize(update_slots::file_size(file.value));DWORD read=0;
         demand(ReadFile(file.value,payload.data(),DWORD(payload.size()),&read,nullptr)&&read==payload.size(),"read fixture");
-        const update_slots::Identity id={"FF8-Reborn-Renderer-v1",build,update_slots::platform_id(update_version::channel)};
+        const update_slots::Identity id={"FF8-Quick-Triad-v1",build,update_slots::platform_id(update_version::channel)};
         const auto* bytes=reinterpret_cast<const unsigned char*>(&id);
         payload.insert(payload.end(),bytes,bytes+sizeof(id));
     }

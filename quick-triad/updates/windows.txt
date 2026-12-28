@@ -1,0 +1,5 @@
+FF8-Quick-Triad-feed-1
+windows
+1070601
+v1.7.6-qt.1
+76ce69df426fd0755defebbe38751ee42b6dc4489277b36bf144a94197f4344d
