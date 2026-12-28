@@ -1,6 +1,12 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.4** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.5** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## World map trains
+
+With 60 FPS selected, the exterior view while riding a train uses the game's native timing (30 FPS at normal speed). This keeps the route, camera, and train on the same clock. The game still handles 3× speed. After the ride, walking and other vehicles use your selected frame rate automatically. Station scenes, carriage interiors, and trains you see while walking keep their usual timing.
+
+The game identifies a train ride through the party's [world-map vehicle ID](https://hobbitdur.github.io/FF8ModdingWiki/technical-reference/field/field-opcodes/10d-worldmapjump/) (16 through 22). The train leaving Timber uses ID 20 on rail 4. A local report opened on the world map records the vehicle and whether the 60 FPS train adjustment was active.
 
 ## Local bug reports
 

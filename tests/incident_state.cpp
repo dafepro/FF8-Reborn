@@ -73,6 +73,10 @@ int main(){
     current.opening=Frame::Opening::none;current.mode=6;
     report=incident_state::snapshot();
     assert(has("Scene menu")&&!has("Field live")&&!has("window=")&&!has("actor="));
+    current.mode=2;rate::vehicle_id=20;rate::train_ride=true;rate::world_stage=2;
+    report=incident_state::snapshot();
+    assert(has("World vehicle=20 train_native_timing=1")&&has("world_stage=0")&&!has("actor="));
+    rate::train_ride=false;
     current.mode=1;engine_layout=&engine_layouts[1];
     put<uint16_t>(engine_layout->field,1);
     report=incident_state::snapshot();

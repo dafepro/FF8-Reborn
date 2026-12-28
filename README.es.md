@@ -7,7 +7,7 @@
 >
 > En **F8 → Juego** puedes configurar ambos menús, recibir juntas las cartas ganadas, seguir una carta, extraer hasta 100 unidades de magia y ajustar los PH de los GF. Las seis funciones se activan de inicio, con Elnoyle como objetivo y los PH al doble. La velocidad 3× del juego es independiente.
 >
-> **v1.7.6-qt.4** permite [guardar informes de errores en el equipo](docs/QUICK-TRIAD.md#local-bug-reports) con notas, datos de la escena y archivos adjuntos opcionales. Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
+> **v1.7.6-qt.5** mantiene el ritmo original del juego en [los viajes en tren](docs/QUICK-TRIAD.md#world-map-trains) y añade datos del vehículo a [los informes locales](docs/QUICK-TRIAD.md#local-bug-reports). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
 
 **[Instalar Quick Triad en Windows o Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Read in English](README.md) · [Galería de capturas](docs/GALERIA.md)
 
