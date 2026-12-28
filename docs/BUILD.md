@@ -1,6 +1,6 @@
 # Building the installers
 
-Players can use the ready-made installer in [Releases](https://github.com/Faga250885/FF8-Reborn/releases). For a local build, use Windows, PowerShell, a Zig C++ toolchain capable of targeting 32-bit Windows with Clang's `#embed` extension, GLEW headers and the .NET Framework 4.x C# compiler. The published build uses the Zig 0.17.0 development toolchain.
+For Quick Triad, use the [fork installation guide](QUICK-TRIAD.md). For a local build, use Windows, PowerShell, a Zig C++ toolchain capable of targeting 32-bit Windows with Clang's `#embed` extension, GLEW headers and the .NET Framework 4.x C# compiler. The published build uses the Zig 0.17.0 development toolchain.
 
 From the repository root, point the script to the include directory containing `GL/glew.h`.
 
@@ -18,15 +18,9 @@ Both channels use the direct renderer and the engine-rate code in `src/engine_ra
 
 Other diagnostic markers, each read once when the game starts: `FF8_geometry_nofx.enabled` leaves spell effects at the engine's 15 steps per second, `FF8_geometry_noweapon.enabled` and `FF8_geometry_noextras.enabled` leave weapons or extra battle models out of the in-between frames, and `FF8_geometry_ring.enabled` keeps the last presented frames in memory and writes them to `FF8_ring_*.bin` when a file named `FF8_ring_dump` appears. A file named `FF8_geometry_engine60.enabled` containing three numbers (field, world map and battle stages, `3 2 2` for the shipped behaviour and `0 0 0` to turn the engine route off) fixes the stages for a test and overrides the menu.
 
-## Publish an in-game update
+## Publish a Quick Triad update
 
-1. Set the channel's release tag and increase its build number in `src/update_version.h`. Windows uses stable tags such as `v1.7.1`. Steam Deck uses tags such as `v1.7.1-deck.1`. Each channel compares its own build numbers.
-2. Run the build script. It creates the regular installers, a renderer for each channel and two small feeds in `dist/updates/`.
-3. Upload the installer and the matching `FF8-Reborn-windows.dll` or `FF8-Reborn-deck.dll` to the release for that exact tag. Keep published assets immutable. Verify their SHA-256 digests against the build.
-4. After the assets are downloadable, copy the matching `windows.txt` or `deck.txt` from `dist/updates/` into `updates/` and publish it on `main`.
-5. Before announcing the in-game update, fetch the public feed from the same URL as the installed mod and compare its build, tag and SHA-256 with the published renderer. GitHub can serve a cached copy of the previous feed for several minutes after the push. Check again if the previous build is still listed. [Steam Deck feed](https://raw.githubusercontent.com/Faga250885/FF8-Reborn/main/updates/deck.txt) · [Windows feed](https://raw.githubusercontent.com/Faga250885/FF8-Reborn/main/updates/windows.txt).
-
-Starting with Windows 1.4.2 and Steam Deck 1.4.0-deck.8, the renderer reads the platform's release feed once at startup. The menu also supports a manual check. Choosing **Download update** starts the renderer download. The mod verifies the SHA-256 digest, platform and build, writes the renderer alongside the installed base, then atomically selects it for the next launch. The installed base verifies the selection again before loading it. An installer is still required for releases that change the bootstrap format.
+Follow the [Quick Triad release guide](QUICK-TRIAD-RELEASES.md). The fork uses a separate release tag, renderer identity and feed. Keep the upstream version header and the original `updates/` files available for future merges. The in-game renderer check reads only the two manifests in `quick-triad/updates/` on `dafepro/FF8-Reborn`’s `qol/quick-triad` branch.
 
 ## Publish the HD texture pack
 

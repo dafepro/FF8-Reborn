@@ -1,6 +1,6 @@
 # FF8 Reborn + Quick Triad
 
-One installer adds four Triple Triad features and two battle options to FFVIII Remastered. They work at Original or 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.1** combines Reborn 1.7.6 with four Triple Triad features, two battle options and the field movement fix. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
 
 ## Field movement at 60 FPS
 
@@ -22,14 +22,22 @@ The game handles invitations, rules and quest events normally. The prompt skips 
 
 ## Install or upgrade
 
+**Upgrading from `212f4c0` or earlier?** Run the local Quick Triad installer once to switch to this fork's update channel. The old in-game updater still downloads standard Reborn. You can install over the existing mod and keep your settings and textures. If you need an installer, [build it from this branch](#build-and-verify-this-branch).
+
 1. Close FFVIII and its launcher. Keep a separate save from before you use the battle options. The game saves the resulting magic, AP, learned abilities and cards normally.
-2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check the detected Steam game folder and choose **Install**. You can upgrade earlier Quick Triad builds (`2a44a85`, `d651c9a`, `aadafac` and `8f5689c`) directly. You do not need to install standard Reborn first.
+2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check that the installer says **FF8 Reborn + Quick Triad**, confirm your game folder and choose **Install**.
 3. On Steam Deck, use **FF8-Reborn-Quick-Triad-Deck-Setup** instead. In Desktop Mode, mark the file executable in its properties and run it. Use the Deck build only on the Deck.
 4. Launch through Steam and play. To change defaults, press **F8**, then **Tab** until **Gameplay** is highlighted and press **Enter**. Use the arrows to change a row. On a controller use **Select + Start**, switch sections with the shoulders and adjust with the D-pad.
 
-Gameplay appears when Reborn recognizes the Steam EFIGS engine (English, French, Italian, German and Spanish) and all required engine calls match. It stays hidden on the Japanese engine and when forced engine stages are active. Card and item names use English.
+Gameplay appears when Reborn recognizes the EFIGS engine (English, French, Italian, German and Spanish) and all required engine calls match. It stays hidden on the Japanese engine and when forced engine stages are active. Card and item names use English.
 
-**Keep this installer.** The upstream download links and **Download update** inside the game install standard Reborn and can replace these features. The optional HD texture pack is separate. To remove the mod, close the game and choose **Uninstall** in the same installer. This restores the original audio library and removes downloaded Reborn texture packs. It cannot undo progress already saved. To keep Reborn alone, switch the options off, choose **Off** for the target level and set GF AP to **1×**.
+## Updates
+
+Open **Display → Installed version** to check for the `-qt.` tag. Use **Display → Check for updates** and choose **Download update** when available. Once **Update ready** appears, save your game, close FFVIII and its launcher, then reopen the game.
+
+The updater accepts only Quick Triad releases from `dafepro/FF8-Reborn` for your platform. New Reborn versions become available here after their changes are merged, tested and published by this fork. The loader ignores cached standard Reborn DLLs. **HD textures** still come from the original Reborn project through their separate menu option.
+
+**Keep the Quick Triad installer.** Manually installing standard Reborn can replace this fork. To remove the mod, close the game and choose **Uninstall** in the Quick Triad installer. This restores the original audio library and removes downloaded Reborn texture packs. It cannot undo progress already saved.
 
 ## Play
 
@@ -63,6 +71,8 @@ GFAP=2
 Switches use 0 or 1. ReuseHand keeps the existing choice on upgrade, with 1 for Memory and 0 for Manual. CardTarget accepts card IDs 0 through 109, with -1 for Off. GFAP accepts 1, 2 or 4.
 
 ## Build and verify this branch
+
+For new upstream merges, follow the [Quick Triad release guide](QUICK-TRIAD-RELEASES.md). The updater checks the fork's two feeds independently of the HD texture downloads.
 
 Use the [Windows build prerequisites](BUILD.md#building-the-installers) on `qol/quick-triad`. Run both commands from the repository root with paths to your local tools.
 

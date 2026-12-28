@@ -8,7 +8,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $include=(Resolve-Path -LiteralPath $GlewInclude).Path
 $compiler=(Get-Command $Zig -CommandType Application).Source
 $libs='-lopengl32','-lgdi32','-luser32','-lcomctl32','-lshell32','-lwinhttp','-ladvapi32'
-$cases='field_movement','quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
+$cases='update_ready','field_movement','quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
        'battle_qol','card_transition','frame_rate_settings','controller_shortcuts','filter_panel_resize','motion_settings'
 # Reborn uses a single settings mutex, so run the two suites sequentially.
 foreach($target in 'windows','deck'){
@@ -21,9 +21,11 @@ foreach($target in 'windows','deck'){
         foreach($test in $cases){
             $source=Join-Path $PSScriptRoot "$test.cpp"
             Write-Output "Testing $test ($target)"
-            & $compiler c++ -target x86-windows-gnu -std=c++17 -O2 -UNDEBUG -DGEO_NATIVE_CAPTURE -Wno-c23-extensions @options "-I$include" $source -o "$test.exe" @libs
+            # The receipt fixture is a test, not a Windows update installer.
+            $exe=if($test -eq 'update_ready'){'fork_checks.exe'}else{"$test.exe"}
+            & $compiler c++ -target x86-windows-gnu -std=c++17 -O2 -UNDEBUG -DGEO_NATIVE_CAPTURE -Wno-c23-extensions @options "-I$include" $source -o $exe @libs
             if($LASTEXITCODE){throw "$test build failed on $target"}
-            & "./$test.exe"
+            & "./$exe"
             if($LASTEXITCODE){throw "$test failed on $target"}
         }
     }finally{Pop-Location}

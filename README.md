@@ -1,4 +1,4 @@
-# FF8 Reborn
+# FF8 Reborn + Quick Triad
 
 > [!IMPORTANT]
 > **Quick Triad fork** · After you confirm your first hand, Triple Triad opens **Choose hand** with **Memory** highlighted whenever you still own the five cards. Confirm to reuse them, or choose **Manual**. Use the game's regular controls.
@@ -7,21 +7,21 @@
 >
 > Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> [Installation, controls and build instructions](docs/QUICK-TRIAD.md) for FFVIII Remastered on Steam with the EFIGS engine. The in-game updater checks only Quick Triad releases from this fork. The original Reborn installers linked below replace Quick Triad.
+> **v1.7.6-qt.1** brings Reborn 1.7.6 to Quick Triad on Windows and Steam Deck. From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
 
-**[Download for Windows](https://github.com/Faga250885/FF8-Reborn/releases/latest/download/FF8-Reborn-Setup.exe)** · **[Download for Steam Deck](https://github.com/Faga250885/FF8-Reborn/releases/download/v1.7.6-deck.1/FF8-Reborn-Deck-Setup)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
+**[Install Quick Triad on Windows or Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 
 > [!IMPORTANT]
 > **Version 1.5: the game engine runs at 60 FPS.** FF8 Reborn no longer generates in-between frames. It now makes FINAL FANTASY VIII's own engine advance and draw 60 times per second in towns, on the world map and in battle. For stability, this version offers **Original**, **30 FPS** or **60 FPS**; a 120 FPS version will follow. [How it works and why it is better](#the-engine-at-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Version 1.7.6-deck.1 carries the same 60 FPS engine. It was built and tested with the Deck renderer on a Windows PC; earlier 1.7 versions have been played on a physical Deck. 60 FPS is the default there too, and the frame rate you choose never changes by itself. In a scene the console cannot hold at 60, the game slows down slightly; choose 30 FPS if you notice it. Use **Display → Check for updates** and restart the game to get the [Deck update](https://github.com/Faga250885/FF8-Reborn/releases/tag/v1.7.6-deck.1).
+> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.7.6-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
 
 FF8 Reborn is a free visual mod for **FINAL FANTASY VIII Remastered** on Steam. It runs the game engine itself at 60 FPS on Windows and Steam Deck, with no generated frames, or leaves the original frame rate. Widen the view in battle and on the world map, and tune the way character models blend into prerendered backgrounds. Change the settings while playing.
 
 **All six Steam game languages are supported.** The Reborn menu and its on-screen notices automatically follow the Steam launcher's language selection. [English, Español, Français, Deutsch, Italiano and 日本語](docs/GALLERY.md#menu-languages)
 
-If F8 is unavailable in an older build when playing in Japanese, run the current installer to update.
+Quick Triad gameplay controls require the EFIGS engine. The Japanese edition keeps the display controls.
 
 **In active development.** Found a bug? Open **Display → Report a bug** in the mod menu. Describe where it happened and optionally include a session log. You can also [open a GitHub issue](https://github.com/Faga250885/FF8-Reborn/issues/new?template=bug.yml).
 
@@ -236,16 +236,16 @@ The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-6
 
 ### Install or update on Steam Deck
 
-If you have version **1.4.0-deck.1** or later, press **View + Menu → Check for updates → Download update**. When **Update ready** appears, close FFVIII and its launcher, then reopen the game. An existing **Original** selection is preserved; a saved 30 or 60 FPS is kept. For a first install, follow the steps below.
+For an older build such as `212f4c0`, follow these steps once. After that, use **View + Menu → Display → Check for updates** in Gaming Mode.
 
 1. Install **FINAL FANTASY VIII Remastered** from Steam. Close the game and its launcher.
-2. Switch to Desktop Mode and download [FF8-Reborn-Deck-Setup](https://github.com/Faga250885/FF8-Reborn/releases/download/v1.7.6-deck.1/FF8-Reborn-Deck-Setup).
-3. In Dolphin, right-click the downloaded file. Under **Properties → Permissions**, check **Is executable** and click **OK**.
+2. In Desktop Mode, use the [Quick Triad Deck installer](docs/QUICK-TRIAD.md#install-or-upgrade) built from this fork.
+3. In Dolphin, right-click the installer. Under **Properties → Permissions**, check **Is executable** and click **OK**.
 4. Double-click the file and choose **Install**. When it finishes, return to Gaming Mode and launch FFVIII from Steam. Press **View + Menu** together to open the mod settings.
 
-The installer finds registered Steam libraries, including microSD cards. If it asks you to locate a library, choose the folder containing `steamapps`. To remove the mod, close the game, reopen the installer and select **Uninstall**. The graphical installer uses Python 3.8+ and Zenity. A [command-line installer](https://github.com/Faga250885/FF8-Reborn/releases/download/v1.7.6-deck.1/FF8-Reborn-Deck.pyz) is also available.
+The installer finds registered Steam libraries, including microSD cards. If it asks you to locate a library, choose the folder containing `steamapps`. The graphical installer uses Python 3.8+ and Zenity.
 
-If a release has just appeared and the menu says **Up to date**, compare **Display → Installed version** with the Deck release linked above. GitHub can take a few minutes to show the new release to the game. Select **Check for updates** again. When the row changes to **Download update**, press **A** again to download it. You can also close FFVIII and choose **Update or repair** in the Desktop Mode installer to update while keeping your settings.
+Check **Display → Installed version** for the Quick Triad tag. A newer upstream Reborn release appears here only after this fork publishes a compatible update.
 
 To use just the filters, open the in-game panel with **View + Menu**. Set **Frame rate** to **Original**, **Aspect ratio** to **Original (4:3)** and **Full-screen map** to **Original**, then choose your screen filter.
 
@@ -267,12 +267,12 @@ FF8 Reborn has no measured minimum CPU or GPU for 60 FPS yet. With the engine at
 ## Install and play
 
 1. Install the game from Steam or GOG. Close the game and the FFVIII launcher.
-2. Download **[FF8-Reborn-Setup.exe](https://github.com/Faga250885/FF8-Reborn/releases/latest/download/FF8-Reborn-Setup.exe)** from Releases and run it. This single installer contains the mod. You do not need a mod manager or Lossless Scaling.
+2. Run the local [Quick Triad Windows installer](docs/QUICK-TRIAD.md#install-or-upgrade). The installer should say **FF8 Reborn + Quick Triad**.
 3. Check **Game folder**. If needed, choose **Browse** and select the game's folder. Steam opens it under **Manage → Browse local files**.
 4. Click **Install**. The installer keeps a backup of the original audio DLL.
 5. Launch the game from Steam or GOG. Press **F8** or **Select + Start** to open FF8 Reborn.
 
-![FF8 Reborn installer](docs/images/installer.png)
+![Original Reborn installer shown for reference](docs/images/installer.png)
 
 [See the current menu, notifications and update screens](docs/GALLERY.md#settings-menu).
 
@@ -385,7 +385,7 @@ To keep your edits, choose **Create a custom copy**, **Save to my custom profile
 ## Update, uninstall and troubleshoot
 
 - **Update in-game.** Select **Download update** in **Display**. The progress bar shows the download, verification and saving stages. When **Update ready** appears, **Later** lets you keep playing. After saving your game, choose **Close game now**, then launch FFVIII again from Steam to apply the update. You can return to **Update ready** if you chose Later.
-- **First upgrade from an older release.** Install Windows 1.4.0 or Steam Deck 1.4.0-deck.1 (or newer) once to add the menu option. Future updates use the Windows stable channel or the Steam Deck experimental channel automatically. Steam Deck updates work in Gaming Mode. Checking requires internet and downloading requires write access to the game folder. The standalone installer is also available for repairs.
+- **Changing versions.** Quick Triad ignores cached standard Reborn DLLs. HD textures still come from the original project. Manually installing standard Reborn can replace Quick Triad. [How updates work](docs/QUICK-TRIAD.md#updates)
 - **Uninstall:** close the game and launcher, open the installer, select the game folder and click **Uninstall**. The installer verifies and restores the original DLL and deletes the HD texture pack if you downloaded it. Save files are not part of the installation.
 - **F8 does nothing:** give the game window focus and launch through the Steam account that owns the game. On a controller, hold Select and tap Start or use your saved menu shortcut. For a pad without XInput, use a Steam Input gamepad layout.
 - **Unexpected DLL or incompatible engine:** confirm the edition and game folder. Another mod using `libvgmstream.dll` can conflict. Remove that mod using its own instructions before installing FF8 Reborn.
@@ -395,6 +395,6 @@ To keep your edits, choose **Create a custom copy**, **Save to my custom profile
 
 Open **Display → Report a bug** on Windows or Steam Deck. Describe the issue and select the current or previous session log. You can review the attachment and optionally leave a reply address. Select **Send report by email** to send the report and selected log directly to the maintainer through Dashdoce’s mail service. You can also save a local copy. The form shows the log location and lets you download the exact text you reviewed before sending. [Report delivery setup](support/README.md)
 
-Created by **Faga12**. FF8 Reborn is an unofficial fan project. FINAL FANTASY VIII Remastered belongs to its respective rights holders. [Renderer source](src/) · [Installer source](installer/) · [Build and verify the download](docs/BUILD.md) · [Release history and SHA-256 checksums](https://github.com/Faga250885/FF8-Reborn/releases).
+Created by **Faga12**. FF8 Reborn is an unofficial fan project. FINAL FANTASY VIII Remastered belongs to its respective rights holders. [Renderer source](src/) · [Installer source](installer/) · [Build Quick Triad](docs/QUICK-TRIAD.md#build-and-verify-this-branch) · [Upstream Reborn releases and checksums](https://github.com/Faga250885/FF8-Reborn/releases).
 
 Menu typography uses **Reactor7** by Caveras under [CC BY-NC-SA 3.0](installer/Reactor7-LICENSE.txt).
