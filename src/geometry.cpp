@@ -3160,7 +3160,14 @@ struct EncounterReplay {
     GLuint feedback;
     const Surface* start;
     int lines;
+    bool restart;
 };
+// Fit the native effect to the width, cropping equally above and below.
+// Use the same fraction for the final composite and its lower-resolution source.
+static int encounter_inset(int w,int h,int lines,int rows){
+    const double visible=std::min(lines/480.,std::lround(h*4./3.)/double(w));
+    return std::min((rows-1)/2,int(std::lround(rows*(1-visible)/2)));
+}
 static int battle_phase_seen=0;
 static std::vector<std::string> ring_notes;static std::string ring_world_note;
 static std::vector<Op> battle_layer_ahead,battle_layer_behind;static size_t battle_layer_first=0,battle_layer_last=0;
@@ -3255,11 +3262,17 @@ static void replay(GLuint target,bool widescreen=false,const EncounterReplay* en
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,t.wrap_s);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,t.wrap_t);}
         GLbitfield seed=replay_seed::required(current,entry.first,t);
         if(encounter&&entry.first==encounter->feedback){
+            const int inner=int(std::lround(t.h*encounter->lines/480.));
             if(encounter->start){
                 const auto& background=*encounter->start;
-                const int inner=int(std::lround(t.h*encounter->lines/480.));
                 blit(background.fbo,dest,background.w,background.h,t.w,inner,GL_COLOR_BUFFER_BIT,0,0,(t.h-inner)/2);
-            }else demand(!new_target,"encounter feedback reset");
+            }else if((encounter->restart||new_target)&&(seed&GL_COLOR_BUFFER_BIT)){
+                // After a missed swap the engine has already advanced the sweep.
+                // Resume from its pre-draw image, before the current flash is added.
+                demand(t.seed.fbo,"missing encounter feedback");
+                const int inset=encounter_inset(current.w,current.h,encounter->lines,t.h);
+                blit(t.seed.fbo,dest,t.w,t.h,t.w,inner,GL_COLOR_BUFFER_BIT,0,inset,(t.h-inner)/2);
+            }
             // The original flash and sweep modify last tick's color in place.
             // Keep the widescreen feedback within the private replay target.
             seed&=~GL_COLOR_BUFFER_BIT;
@@ -3367,8 +3380,8 @@ static void replay(GLuint target,bool widescreen=false,const EncounterReplay* en
         last_draw=&op;
         if(!same_scene_view)view.apply(op);
         if(encounter&&!op.target&&!op.clear){
-            const int canvas_h=int(std::lround(height*480./encounter->lines));
-            glViewport(0,(height-canvas_h)/2,width,canvas_h);
+            const int canvas_h=int(std::lround(current.h*480./encounter->lines));
+            WideView::apply_output(op.state,0,(current.h-canvas_h)/2,current.w,canvas_h);
         }
         if(atlas_draw==&op){bind_world_map_detail(op.state.texture[0]);last_draw=nullptr;replay_samplers.clear();}
         if(op.clear){real_clear(op.clear);return;}
@@ -4356,9 +4369,9 @@ static bool present_native_layout(const Frame& f,const WideView& v,GLuint target
 }
 static bool present_encounter(int w,int h,int lines){
     const int native_width=int(std::lround(h*4./3.));
-    if(w<=native_width+2||h<1)return false;
+    if(w<=native_width+2||h<1){encounter_feedback=0;return false;}
     auto&native=encounter_native;
-    resize(native,w,h,false);
+    if(resize(native,w,h,false))encounter_feedback=0;
     blit(0,native.fbo,w,h,w,h,GL_COLOR_BUFFER_BIT);
     const auto& ops=current.ops;
     // The feedback pass, any number of full-screen filter passes (the flash of a world map
@@ -4383,40 +4396,37 @@ static bool present_encounter(int w,int h,int lines){
         try{
             const GLuint feedback=ops[0].target;
             const Surface* seed=nullptr;
-            if(encounter_feedback!=feedback){
+            const bool restart=encounter_feedback!=feedback;
+            if(restart&&(previous.layout()==1||previous.layout()==2)){
                 resize(encounter_background,w,h);
                 if(previous.valid&&previous.started&&previous.w==w&&previous.h==h&&
-                   (previous.mode==1||previous.mode==2)){
+                   WideView(previous,true).outer_width){
                     std::swap(current,previous);
                     try{replay(encounter_background.fbo,true);}
                     catch(...){std::swap(current,previous);throw;}
                     std::swap(current,previous);
-                }else if(previous.mode==1||previous.mode==2){
+                }else{
+                    // Direct world rendering and quiet travel swaps have no
+                    // scene to replay. Start from the image actually presented.
                     Guard saved(Frame{});
                     pBindFramebuffer(GL_READ_FRAMEBUFFER,0);glReadBuffer(GL_FRONT);
                     pBindFramebuffer(GL_DRAW_FRAMEBUFFER,encounter_background.fbo);glDrawBuffer(GL_COLOR_ATTACHMENT0);
                     glDisable(GL_SCISSOR_TEST);
                     pBlitFramebuffer(0,0,w,h,0,0,w,h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
                 }
-                if(previous.mode==1||previous.mode==2)seed=&encounter_background;
+                seed=&encounter_background;
             }
-            if(seed||encounter_feedback==feedback){
-                const EncounterReplay effect{feedback,seed,lines};
-                replay(0,false,&effect);
-                encounter_feedback=feedback;
-                return true;
-            }
+            const EncounterReplay effect{feedback,seed,lines,restart};
+            replay(0,false,&effect);
+            encounter_feedback=feedback;
+            return true;
         }catch(const std::exception& e){log("Encounter replay fallback: ");log(e.what());log("\n");}
     }
     encounter_feedback=0;
-    // Preserve the aspect ratio when a transition uses an unknown draw sequence.
-    const int fit=std::min(w,int(std::lround(native_width*480./lines)));
-    Guard guard(Frame{});
-    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-    glDisable(GL_SCISSOR_TEST);glColorMask(1,1,1,1);
-    glClearColor(0,0,0,1);real_clear(GL_COLOR_BUFFER_BIT);
-    blit(native.fbo,0,w,h,fit,h,GL_COLOR_BUFFER_BIT,(w-native_width)/2,
-         int(std::lround(h*(480-lines)/960.)),0,(w-fit)/2);
+    // Only the native composite is available. Fill the window proportionally
+    // from its centre instead of introducing side bars for a single frame.
+    const int x=(w-native_width)/2;
+    blit(native.fbo,0,2*x+native_width,h,w,h,GL_COLOR_BUFFER_BIT,x,encounter_inset(w,h,lines,h));
     return true;
 }
 #include "incident_state.h"
@@ -4617,7 +4627,11 @@ static BOOL WINAPI swap_hook(HDC handle){
                     transition=WideView(current,true);
             }
         }
-        if(direct_complete&&mode==2){current.travel=Frame::Travel::scene;native_endpoint=true;}
+        // The callback can change after the direct world pass has already
+        // drawn its wide output. That last map frame is the wipe's backdrop.
+        if(direct_complete&&(mode==2||mode==encounter_transition)){
+            current.layout_override=2;current.travel=Frame::Travel::scene;native_endpoint=true;
+        }
         current.raster_rows=240;
         if(wide_picture()&&!transition.full_map){
             if(current.travel!=Frame::Travel::none)current.raster_rows=224;
@@ -4648,16 +4662,18 @@ static BOOL WINAPI swap_hook(HDC handle){
                 }
             }
         }
-        if(enabled&&wide_picture()&&mode==encounter_transition){
+        if(enabled&&wide_picture()&&mode==encounter_transition&&!native_endpoint){
             int lines=480;
 #ifdef GEO_NATIVE_CAPTURE
             int region=0;
             if(native_pose::fetch(engine_layout->display_region,&region,4)&&(region==448||region==224))lines=448;
 #endif
             RECT area{};
-            if(GetClientRect(WindowFromDC(handle),&area))native_scaled=present_encounter(area.right,area.bottom,lines);
-        }
-        if(mode!=encounter_transition&&encounter_background.fbo){
+            if(GetClientRect(WindowFromDC(handle),&area)){
+                native_scaled=present_encounter(area.right,area.bottom,lines);
+                native_endpoint=native_scaled;
+            }
+        }else if(encounter_feedback||encounter_background.fbo){
             encounter_feedback=0;
             release(encounter_background);
         }

@@ -1049,15 +1049,18 @@ struct WideView {
         }
         return std::abs(l)<=.5f&&r>641?(r-640)*.5f:0;
     }
-    void apply_output(const State& s,int y) const {
-        const int x=(drawable_width-outer_width)/2;
-        glViewport(x,y,outer_width,outer_height);
+    static void apply_output(const State& s,int x,int y,int w,int h){
+        glViewport(x,y,w,h);
         if(!s.scissor_on)return;
         const int* vp=s.viewport;
-        const double sx=double(outer_width)/vp[2],sy=double(outer_height)/vp[3];
+        if(vp[2]<=0||vp[3]<=0){glScissor(0,0,0,0);return;}
+        const double sx=double(w)/vp[2],sy=double(h)/vp[3];
         int l=int(std::floor(x+(s.scissor[0]-vp[0])*sx)),b=int(std::floor(y+(s.scissor[1]-vp[1])*sy));
         int r=int(std::ceil(x+(s.scissor[0]+s.scissor[2]-vp[0])*sx)),t=int(std::ceil(y+(s.scissor[1]+s.scissor[3]-vp[1])*sy));
         glScissor(l,b,r-l,t-b);
+    }
+    void apply_output(const State& s,int y) const {
+        apply_output(s,(drawable_width-outer_width)/2,y,outer_width,outer_height);
     }
     void apply(const Op&op) const {
         if(!outer_width||op.clear)return;

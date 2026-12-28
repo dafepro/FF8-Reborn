@@ -1,6 +1,10 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.8** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.6-qt.9** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Widescreen battle entry in qt.9
+
+The flash and wipe into battle use the full widescreen picture. If Reborn cannot reconstruct a frame, it fills the width from the center of that frame, cropping the top and bottom as needed to preserve proportions. The sweep can resume on the next recognized frame. The original 4:3 setting and battle timing stay the same.
 
 ## Widescreen menus in qt.8
 
