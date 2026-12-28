@@ -89,8 +89,16 @@ static bool menu_hand(const Vertex* q,float width,float height){
     float u=1e9f,v=1e9f;for(int i=0;i<6;++i){const auto at=sheet_uv(q,i);u=std::min(u,at[0]);v=std::min(v,at[1]);}
     return u>.8f&&u<.82f&&v<.01f;
 }
+// The mode word can briefly change on a composite between two pages. Use the
+// resolved layout so that the incoming page and its transition agree.
+static bool in_game_menu(const Frame& f){
+    return f.layout()==6&&f.mode!=after_battle_mode&&f.opening==Frame::Opening::none;
+}
+static bool room_for_wide_menu(const Frame& f){
+    return f.w>std::lround(640.*f.h/448.);
+}
 static bool general_menu_page(const Frame& f){
-    return f.mode==6||f.opening==Frame::Opening::save_menu;
+    return in_game_menu(f)||f.opening==Frame::Opening::save_menu;
 }
 static void resolve_menu_layout(Frame& f,const Frame& prior){
     f.layout_override=-1;f.menu_edge=0;
@@ -122,8 +130,9 @@ static void resolve_menu_layout(Frame& f,const Frame& prior){
         if(scenery_draw(op)){scenery=true;break;}
         if(std::abs(p[3]-1.f)>=.002f||p[2]<=0||p[2]>=.004f)continue;
         if(p[0]>2&&p[1]>2)ui=true;
-        // Keep visible text and selectors in atypical submenus inside the
-        // fit. Respect list scissors so off-screen rows cannot change scale.
+        // Only the opening and results screens size themselves to visible
+        // artwork. Menus share a fixed canvas across all their subpages.
+        if(f.opening==Frame::Opening::none&&f.mode!=after_battle_mode)continue;
         const auto& s=op.state;
         if(op.vertices.size()%6||s.viewport[2]<=0||s.viewport[3]<=0)continue;
         for(size_t i=0;i<op.vertices.size();i+=6){
@@ -160,7 +169,13 @@ static void resolve_menu_layout(Frame& f,const Frame& prior){
     else if(scenery&&gameplay_layout(prior.layout()))f.layout_override=prior.layout();
     else if(ui&&!scenery)f.layout_override=6;
     else if(!scenery&&(gameplay_layout(prior.layout())||prior.layout()==6))f.layout_override=prior.layout();
-    if(f.layout()==6&&prior.layout()==6&&f.opening==prior.opening&&
+    if(in_game_menu(f)){
+        // Keep the same 448 active rows and panel anchors on every page.
+        // If the full page would already span the window, retain all 480
+        // rows since the spread pass cannot reposition its outer labels.
+        if(room_for_wide_menu(f)){f.menu_top=16;f.menu_bottom=464;}
+        else{f.menu_top=0;f.menu_bottom=480;f.menu_half_width=320;}
+    }else if(f.layout()==6&&prior.layout()==6&&f.opening==prior.opening&&
        (f.mode==after_battle_mode)==(prior.mode==after_battle_mode)){
         f.menu_top=std::min(f.menu_top,prior.menu_top);
         f.menu_bottom=std::max(f.menu_bottom,prior.menu_bottom);
@@ -262,19 +277,41 @@ struct WideView {
         for(size_t i=0;i<pieces.size();i++){
             auto found=blocks.find(root(int(i)));const Bounds& box=pieces[i].box;
             if(found==blocks.end())blocks[root(int(i))]=box;
-            else{auto& block=found->second;block.l=std::min(block.l,box.l);block.r=std::max(block.r,box.r);}
+            else{
+                auto& block=found->second;
+                block.l=std::min(block.l,box.l);block.r=std::max(block.r,box.r);
+                block.t=std::min(block.t,box.t);block.b=std::max(block.b,box.b);
+            }
         }
         // Selection changes can replace a help line with a longer one. Keep
         // its left edge fixed even when its length crosses half the canvas.
+        const bool fixed_page=in_game_menu(frame);
         auto offset=[&](int i){
             const Bounds& block=blocks[root(i)];
             const float anchor=!general&&block.r-block.l>=320?(block.l+block.r)*.5f:block.l;
-            return (menu_stretch-1)*(anchor-320);
+            float dx=(menu_stretch-1)*(anchor-320);
+            if(fixed_page){
+                // Constrain a whole label as one unit. Clamping glyphs
+                // separately would collapse their spacing at the edges.
+                const float l=std::clamp(block.l,0.f,640.f),r=std::clamp(block.r,0.f,640.f);
+                dx=std::clamp(dx,320-visible*.5f-l,320+visible*.5f-r);
+            }
+            return dx;
         };
         for(size_t i=0;i<pieces.size();i++){
             // What the game parks beside its canvas stays out of the wider picture.
             const Bounds& box=pieces[i].box;
             MenuMove move{box.r<=0?-4096.f:box.l>=640?4096.f:offset(int(i)),0};
+            if(fixed_page&&!pieces[i].cursor){
+                const Bounds& block=blocks[root(int(i))];
+                // Never lift invisible rows out of a scrolled list.
+                const auto& s=pieces[i].op->state;
+                const bool full_height=!s.scissor_on||(s.scissor[1]<=s.viewport[1]&&
+                    s.scissor[1]+s.scissor[3]>=s.viewport[1]+s.viewport[3]);
+                if(block.t>=0&&block.b<=480&&block.b-block.t<=frame.menu_bottom-frame.menu_top&&
+                   full_height)
+                    move.y=std::clamp(0.f,frame.menu_top-block.t,frame.menu_bottom-block.b);
+            }
             if(pieces[i].cursor&&box.r>0&&box.l<640){
                 float nearest=1e9f;
                 for(size_t k=0;k<pieces.size();k++){
@@ -352,6 +389,7 @@ struct WideView {
             const double scale=std::min(double(frame.h)/(bottom-top),double(frame.w)/(2*half_width));
             menu=true;outer_width=int(std::lround(640*scale));outer_height=int(std::lround(480*scale));
             menu_y=int(std::lround(frame.h*.5-(480-(top+bottom)*.5)*scale));
+            if(in_game_menu(frame)&&!room_for_wide_menu(frame))return;
             if(frame.opening!=Frame::Opening::white_title&&
                frame.opening!=Frame::Opening::black_title&&outer_width<frame.w)spread_menu(frame,scale,half_width);
             return;
