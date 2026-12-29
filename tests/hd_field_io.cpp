@@ -83,6 +83,7 @@ static void maps(){
         append(data,size);offset+=size;
     };
     const std::string prefix="fields\\mapdata\\ab\\";
+    put("fields\\mapdata\\earlier\\room0.fs","!",1);
     for(int i=0;i<5;++i){
         const std::string name="room"+std::to_string(i),file=name+".mim\n";
         const Bytes pixels(438272,BYTE(i+1));const bg::Inside entry{DWORD(pixels.size()),0,0};
@@ -103,7 +104,10 @@ static void maps(){
     FILETIME modified=bg::archive_time;modified.dwHighDateTime-=1;
     assert(SetFileTime(counted,nullptr,nullptr,&modified));
     visit(1,3);
-    bg::context_lost();visit(1,3);
+    bg::field_now=1;bg::active=true;
+    bg::context_lost();
+    assert(bg::field_now==-2&&!bg::field&&!bg::active&&bg::groups.empty());
+    visit(1,3);
     bg::release();visit(1,3);
     CloseHandle(bg::zzz);bg::zzz=INVALID_HANDLE_VALUE;
 }

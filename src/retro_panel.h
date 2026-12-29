@@ -7,7 +7,7 @@ enum class CloseChoice { Save, Discard, KeepEditing };
 static bool confirm_close=false;
 static CloseChoice close_choice=CloseChoice::KeepEditing;
 enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, HDAnimations, BattleMenus, GeneralMenus,
-           LocalReport,QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
+           LocalReport,FieldFPS,WorldFPS,BattleFPS,QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
 enum class Section { Display, ScreenFilter, MenuSettings, Gameplay };
 static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings,Section::Gameplay};
 // The Japanese renderer supports 60 FPS, but the gameplay hooks are EFIGS-only.
@@ -99,7 +99,9 @@ static int preset(const RetroSettings& s) {
     }
     return s.mode==1?profile_count:profile_count+1;
 }
-static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,HDAnimations,LocalReport,ReportBug,ModUpdate,InstalledVersion};
+static constexpr const wchar_t* zone_keys[]={L"FieldFPS",L"WorldFPS",L"BattleFPS"};
+static_assert(std::size(zone_keys)==DisplaySettings::zone_count&&BattleFPS-FieldFPS+1==DisplaySettings::zone_count);
+static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,FieldFPS,WorldFPS,BattleFPS,Map,Sides,Counter,Textures,Backgrounds,HDAnimations,LocalReport,ReportBug,ModUpdate,InstalledVersion};
 static constexpr Row filter_order[]={Profile,Lines,Pixels,Edges,Dither,MotionBlur,Scan,Mask,Glow,TVSimulation,TVScreen,PhosphorStrength,PhosphorSharpness,Restore,SaveCustom};
 static constexpr Row menu_order[]={MenuSize,MenuShortcut,PreviousFilterShortcut,NextFilterShortcut};
 static constexpr Row gameplay_order[]={QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp};
@@ -311,6 +313,8 @@ static bool save_file(const wchar_t* path,const RetroSettings& value,int selecte
         static constexpr const wchar_t* keys[]={L"HDTextures",L"HDBackgrounds",L"HDAnimations"};
         static_assert(std::size(keys)==HDAnimations-Textures+1);
         if(ok)ok=number(temp,L"Display",keys[display_row-Textures],display_value);
+    }else if(display_row>=FieldFPS&&display_row<=BattleFPS){
+        if(ok)ok=number(temp,L"Display",zone_keys[display_row-FieldFPS],display_value);
     }else if(display_row==BattleMenus||display_row==GeneralMenus){
         if(ok)ok=number(temp,L"Display",display_row==BattleMenus?L"WideBattleMenus":L"WideMenus",display_value);
     }else if(display_row>=0){
@@ -479,6 +483,15 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
         return;
     }
     const int step=key==VK_LEFT?-1:1;
+    if(row>=FieldFPS&&row<=BattleFPS){
+        // Same, Original (battles only: elsewhere the original is 30), 30 and 60.
+        static constexpr int rates[]={DisplaySettings::same_fps,0,30,60};
+        const int zone=row-FieldFPS;
+        int at=int(std::find(std::begin(rates),std::end(rates),display_settings.zone_fps[zone])-rates);
+        do at=(at+step+4)%4;while(DisplaySettings::known_zone_rate(zone,rates[at])!=rates[at]);
+        if(persist(path,s,active_profile,-1,row,rates[at]))display_settings.select_zone_fps(zone,rates[at]);
+        return;
+    }
     if(row>=QuickRewards&&row<RowCount){
         if(row==TargetLevel||row==TargetCard){
             const int id=display_settings.card_target;

@@ -27,6 +27,19 @@ static void terrain_batches(){
         mem::widen_terrain(actual.data()+1,count,margin,guard);
         demand(expected==actual,"packed terrain visibility differs from scalar");
     }
+    // All possible flag words, in both positions of a pair. Both axes are
+    // eligible, but a rejected point must keep its original bits.
+    for(int offset:{0,1}){
+        auto actual=source,expected=source;
+        for(int i=0;i<count;++i){
+            auto a=actual.data()+1+4*i,b=expected.data()+1+4*i;
+            a[0]=b[0]=-1;a[1]=b[1]=1792;
+            a[3]=int16_t(i+offset);
+            b[3]=mem::terrain_visibility(a[3],a[0],a[1],720,399);
+        }
+        mem::widen_terrain(actual.data()+1,count,720,399);
+        demand(expected==actual,"terrain clip flags changed on an ineligible point");
+    }
     // Project across a guest-page boundary, then redirect the second page
     // in the same frame. The old allocation and read-only pages must be safe.
     std::vector<uint32_t> pages(0x3000);

@@ -254,7 +254,7 @@ The animation was recorded with version 1.4, which still offered a 120 FPS targe
 | **30 FPS** | The game draws at its native pace, around 30 FPS. | Logic stays at 15 ticks per second and the engine draws 30 frames per second with one in-between pose. |
 | **60 FPS** (default on a new install) | The game engine runs at 60 ticks per second. | Logic stays at 15 ticks per second and the engine draws 60 frames per second with in-between poses. |
 
-The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-60-fps). Movies keep their native timing. Version 1.7.9-deck.1 was tested with the Deck renderer on Windows; earlier 1.7 versions have been played on a physical Deck. If the console cannot hold 60 FPS, for example with its limit set to 40 FPS, the game runs slower; choose 30 FPS in that case.
+The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-60-fps). Movies keep their native timing. Version 1.8.0-deck.1 was tested with the Deck renderer on Windows; earlier 1.7 versions have been played on a physical Deck. If the console cannot hold 60 FPS, for example with its limit set to 40 FPS, the game runs slower; choose 30 FPS in that case.
 
 ### Install or update on Steam Deck
 
@@ -305,6 +305,7 @@ FF8 Reborn has no measured minimum CPU or GPU for 60 FPS yet. With the engine at
 | Setting | What it does |
 | --- | --- |
 | Frame rate | Choose **Original**, **30 FPS** or **60 FPS**. The game engine itself runs or draws at that rate; no frames are generated. Animation timing and combat inputs are unchanged. Triple Triad is shown at 60 with either 30 or 60 selected. Movies keep their timing. |
+| Towns, World map and Battles (experimental) | Give each kind of scene a rate of its own. **Same** (default) follows **Frame rate**. Towns and the world map offer **30** or **60 FPS**; battles also offer **Original** (15 FPS). Useful on slower PCs: if the world map runs in slow motion, set only that one to 30. The mod never changes these choices. |
 | HD textures | Optional pack of sharper textures for the 3D and the pre-rendered backgrounds. **Download** fetches it from the menu (4.4 GB free in the game folder); afterwards the row becomes **On** / **Off**. [Details](#what-is-new-in-version-16) |
 | HD backgrounds | With the pack installed, turns the sharp pre-rendered backgrounds **On** / **Off** on their own, without a restart. |
 | Smooth Field Animations | Smooths starts, stops and turns and enables analog steering in field scenes at 60 FPS and normal speed on Western editions. |

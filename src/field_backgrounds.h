@@ -23,8 +23,8 @@ static HANDLE dat=INVALID_HANDLE_VALUE,zzz=INVALID_HANDLE_VALUE;
 struct Inside{uint32_t size,offset,packed;};
 struct Archive{std::vector<Inside> files;std::vector<std::string> names;};
 static uint64_t field_fs=0;static Archive outer;static std::vector<std::string> map_names;
-// Map archives live in nested mapdata directories. Index the final path
-// component once, preserving the last matching entry used by the old scan.
+// Field archives can be nested below mapdata. The old suffix scan used
+// the last matching file, so later entries replace earlier ones here too.
 static std::unordered_map<std::string,size_t> outer_by_name;
 static void index_maps(){
     outer_by_name.clear();
@@ -320,6 +320,7 @@ static bool tiles_of(const Known& k,std::vector<BYTE>& out,std::vector<BYTE>& sm
         for(size_t m=0;m<g.members.size()&&data==0xFFFFFFFFu;++m)data=slots[size_t(g.members[m])*256+i];
         if(data!=0xFFFFFFFFu)tiles[count++]={data,i};
     }
+    // One page bounds the scratch space, even for a fully contiguous pack.
     static std::vector<BYTE> run(HP*HP*HTILE);
     int first=0,end=0;
     for(int t=0;t<count;++t){

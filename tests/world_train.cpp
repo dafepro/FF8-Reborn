@@ -137,7 +137,7 @@ static void pacing(){
     rate::sub=1;begin(0,2);assert(p.pending); // finish midpoint
     rate::sub=0;rate::world_frames_held=7;
     begin(0,0);
-    assert(p.reduced&&!p.pending&&rate::rate==60&&rate::world_stage==2);
+    assert(p.reduced&&!p.pending&&rate::world_rate==60&&rate::world_stage==2);
     assert(call(rate::world_frames)==1227);
     motion(true);
     const auto before=roaming;
@@ -145,10 +145,13 @@ static void pacing(){
         assert(call(rate::sites::hook<0>)==before+i+1);
         rate::enter(rate::world_loop,1);
     }
+    // Field and battle overrides must not end the world's ongoing trial.
+    rate::select(30,60,0);
     work(72,18);begin(0,0); // too slow for recovery
     // A display-paced 60 Hz swap can take a whole refresh plus jitter.
     work(35,16.72);begin(0,0);work(1,16.72);begin(0,2);
     assert(!p.reduced&&!rate::sub&&call(rate::world_frames)==1227);
+    rate::select(60);
     rate::world_frames_held=0;
     for(int setting:{30,0,60}){
         work(24,25);begin(0,0);assert(p.reduced);
@@ -272,6 +275,10 @@ static void timber_ride(BYTE route,int length){
     const auto count=roaming,draws=projects;
     int endpoint=cell<int32_t>(followed),previous=endpoint;
     for(int tick=0;tick<160;++tick){
+        // Changing either other zone between the endpoint and midpoint
+        // must keep the saved route, the camera and the tick in sync.
+        if(tick==31)rate::select(30,60,0);
+        if(tick==32)rate::select(60);
         begin(20,2);
         assert(rail::enabled&&rate::sub==(tick&1));
         step=tick<64?97:tick<96?0:-97;
@@ -315,9 +322,16 @@ static void timber_ride(BYTE route,int length){
     begin(20,2);ride_tick();
     if(rate::sub){begin(20,2);ride_tick();}
     work(24,24);begin(20,0);assert(rate::world_pacing.reduced);
-    rate::lent=true;rate::apply();begin(20,0);call(rate::world_limiter);
-    assert(!rail::enabled&&!rail::ready);
-    rate::lent=false;rate::apply();begin(20,2);assert(!rate::sub&&!rate::world_pacing.reduced);
+    rate::select(30,60,0);
+    assert(rate::world_pacing.reduced&&rate::lend(true));
+    begin(20,0);call(rate::world_limiter);
+    assert(rate::train_ride&&!rail::enabled&&!rail::ready);
+    assert(rate::lend(false));begin(20,2);
+    assert(!rate::sub&&!rate::world_pacing.reduced&&!rate::stage&&!rate::battle_stage);
+    rate::select(60,30,60);begin(20,0);
+    assert(!rate::train_ride&&!rail::enabled&&!rail::ready);
+    rate::select(60);begin(20,2);
+    assert(rail::enabled&&!rail::ready&&!rate::sub);
     cell<uint32_t>(desc+0x18)=first+1;begin(20,0);
     cell<uint32_t>(desc+0x18)=first;cell<BYTE>(desc+2)=255;begin(20,0);
     cell<BYTE>(desc+2)=BYTE(length);cell<int8_t>(first+0x2e)=-1;begin(20,0);

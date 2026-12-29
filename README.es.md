@@ -254,7 +254,7 @@ La animación se grabó con la versión 1.4, que todavía ofrecía un objetivo d
 | **30 FPS** | El juego dibuja a su ritmo habitual, unos 30 FPS. | La lógica sigue a 15 pasos por segundo y el motor dibuja 30 cuadros por segundo con una pose intermedia. |
 | **60 FPS** (predeterminada en instalaciones nuevas) | El motor del juego corre a 60 pasos por segundo. | La lógica sigue a 15 pasos por segundo y el motor dibuja 60 cuadros por segundo con poses intermedias. |
 
-La Deck usa el mismo motor a 60 FPS que Windows. [Cómo funciona](#el-motor-a-60-fps). Las películas mantienen su cadencia original. La versión 1.7.9-deck.1 se probó con el renderizador de Deck en Windows; versiones 1.7 anteriores ya se han jugado en una Deck física. Si la consola no sostiene 60 FPS, por ejemplo con su límite en 40 FPS, el juego va más lento; en ese caso elige 30 FPS.
+La Deck usa el mismo motor a 60 FPS que Windows. [Cómo funciona](#el-motor-a-60-fps). Las películas mantienen su cadencia original. La versión 1.8.0-deck.1 se probó con el renderizador de Deck en Windows; versiones 1.7 anteriores ya se han jugado en una Deck física. Si la consola no sostiene 60 FPS, por ejemplo con su límite en 40 FPS, el juego va más lento; en ese caso elige 30 FPS.
 
 ### Instalar o actualizar en Steam Deck
 
@@ -305,6 +305,7 @@ FF8 Reborn aún no tiene una CPU o GPU mínima medida para 60 FPS. Con el motor 
 | Opción del menú | Para qué sirve |
 | --- | --- |
 | Frame rate | Elige **Original**, **30 FPS** o **60 FPS**. Es el propio motor del juego el que corre o dibuja a esa cadencia; no se generan cuadros. Se mantienen los tiempos de animación y de entrada en combate. Triple Triad se muestra a 60 tanto con 30 como con 60. Los vídeos conservan su cadencia. |
+| Towns, World map y Battles (Ciudades, Mapamundi y Batallas, experimental) | Da a cada tipo de escena su propia velocidad. **Same** (Igual, predeterminado) sigue la de **Frame rate**. Ciudades y mapamundi admiten **30** o **60 FPS**; las batallas, además, **Original** (15 FPS). Es útil en PC modestos: si el mapamundi va a cámara lenta, pon solo ese a 30. El mod nunca cambia estas opciones por su cuenta. |
 | HD textures | Paquete opcional de texturas más nítidas para el 3D y los fondos prerrenderizados. **Descargar** lo baja desde el menú (4,4 GB libres en la carpeta del juego); después la fila pasa a **Sí** / **No**. [Detalles](#novedades-de-la-versión-16) |
 | HD backgrounds | Con el paquete instalado, pone los fondos prerrenderizados nítidos en **Sí** / **No** por separado, sin reiniciar. |
 | Smooth Field Animations | Suaviza los cambios de movimiento y permite dirigir al personaje con el stick analógico a 60 FPS y velocidad normal en las versiones occidentales. |

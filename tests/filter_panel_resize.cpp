@@ -64,19 +64,34 @@ int main(){
                 }
                 demand(matching_ink>0,"empty label region");
             };
+            const int footer=std::min(ui::footer_top(page,example.manual),panel.h-ui::footer_height-2);
+            const ui::DisplayRows rows(retro_panel::row,footer);
             if(filter){
                 check_label(example.label,110,ui::tuning_top,right,ui::tuning_top+ui::output_height,ui::secondary,true);
                 const int y=ui::row_top(retro_panel::Lines,example.manual);
                 check_label(example.lines,140,y,right,y+ui::filter_row,ui::ink,true);
             }else if(display){
-                check_label(L"Aspect ratio",ui::left,ui::first_y,125,ui::first_y+ui::display_row,ui::ink);
-                const int y=ui::row_top(retro_panel::ModUpdate,false);
+                if(rows.start==0)check_label(L"Aspect ratio",ui::left,ui::first_y,125,ui::first_y+ui::display_row,ui::ink);
+                else check_label(L"Battle menus",ui::left,ui::first_y,125,ui::first_y+ui::display_row,ui::ink);
+                const int y=rows.y(retro_panel::ModUpdate);
                 check_label(L"Check for updates",ui::left,y,right,y+ui::display_row,ui::ink);
-                const int vy=ui::row_top(retro_panel::InstalledVersion,false);
+                const int vy=rows.y(retro_panel::InstalledVersion);
                 demand(vy-y==ui::display_row,"version spacing must match the other rows");
                 check_label(L"Installed version",ui::left,vy,122,vy+ui::display_row,ui::ink);
                 auto tag=mod_update::wide(update_version::tag);
                 check_label(tag.c_str(),125,vy,right,vy+ui::display_row,ui::ink,true);
+                for(int id:{retro_panel::FieldFPS,retro_panel::WorldFPS,retro_panel::BattleFPS}){
+                    const int top=rows.y(id);
+                    check_label(L"Same",150,top,right,top+ui::display_row,ui::ink,true);
+                }
+                using menu_locale::Language;
+                const auto saved_language=menu_locale::language;
+                for(auto language:{Language::Spanish,Language::French,Language::German,Language::Italian,Language::English}){
+                    menu_locale::language=language;
+                    for(auto row:{L"Towns (experimental)",L"World map (experimental)",L"Battles (experimental)"})for(auto value:{L"Same",L"Original",L"30 FPS"})
+                        demand(ui::left+6+ui::text_width(menu_locale::text(row))+5+ui::text_width(menu_locale::text(value))<=right,"frame rate row does not fit");
+                }
+                menu_locale::language=saved_language;
             }else{
                 check_label(L"Menu size",ui::left,ui::first_y,125,ui::first_y+ui::display_row,ui::ink);
                 check_label(L"100%",125,ui::first_y,right,ui::first_y+ui::display_row,ui::ink,true);
@@ -90,7 +105,7 @@ int main(){
                 check_shortcut(retro_panel::PreviousFilterShortcut,L"Previous filter",display_settings.previous_filter_shortcut);
                 check_shortcut(retro_panel::NextFilterShortcut,L"Next filter",display_settings.next_filter_shortcut);
             }
-            const int selected_y=ui::row_top(retro_panel::row,example.manual)+((filter?ui::filter_row:ui::display_row)-16)/2;
+            const int selected_y=(display?rows.y(retro_panel::row):ui::row_top(retro_panel::row,example.manual))+((filter?ui::filter_row:ui::display_row)-16)/2;
             expected.cursor(5,selected_y);
             for(int cy=0;cy<16;++cy)for(int cx=0;cx<16;++cx){
                 if(ui::hand[cy][cx]=='0')continue;
@@ -105,7 +120,6 @@ int main(){
                 const int title=x+(tab_width-ui::text_width(ui::section_names[section]))/2;
                 check_label(ui::section_names[section],title,0,x+tab_width,ui::section_height,ui::ink);
             }
-            const int footer=ui::footer_top(page,example.manual);
             const int side=mw+ui::menu_gap;
             check_label(L"Close",side+64,ui::main_y+6+4*20,side+ui::side_width-5,ui::main_y+6+4*20+14,ui::ink);
             for(int button=3;button<=4;++button){
@@ -137,14 +151,14 @@ int main(){
             const int counter=fps_counter::tile_h*fps_counter::scale(3,w,h);
             const auto place=ui::place(page,example.manual,w,h,counter);
             demand(place.y>=0&&place.y+place.h<=h-counter&&place.x+place.w<=w,"panel outside drawable");
-            demand(panel.h==ui::design_height(page,example.manual)&&panel.h>=footer+ui::footer_height+2,"wrong section height");
+            demand(panel.h==place.canvas_height&&panel.h>=footer+ui::footer_height+2,"wrong section height");
             demand(frame[4*(size_t(panel.h-1)*panel.w+panel.w-1)+3]==0,"background between windows must be clear");
             if(display&&!example.manual&&example.height==800){
                 retro_panel::update_status=[](){return retro_panel::update_downloading;};
                 retro_panel::update_bytes=[](unsigned& done,unsigned& total){done=50;total=100;};
                 demand(ui::draw(display_settings.retro,retro_panel::ModUpdate,0,w,h),"update draw");
                 pBindFramebuffer(GL_READ_FRAMEBUFFER,ui::panel.fbo);glReadBuffer(GL_COLOR_ATTACHMENT0);
-                const int y=ui::row_top(retro_panel::InstalledVersion,false)-2;
+                const int y=ui::DisplayRows(retro_panel::ModUpdate,footer).y(retro_panel::ModUpdate)+ui::display_row-2;
                 for(int quarter:{1,3}){
                     const int x=ui::left+(right-ui::left)*quarter/4;
                     BYTE bgra[4]{};
@@ -157,7 +171,7 @@ int main(){
                     mod_update::say(retro_panel::update_available,L"");
                     demand(ui::draw(display_settings.retro,retro_panel::InstalledVersion,0,w,h),"available version draw");
                     read_frame();
-                    const int top=ui::row_top(retro_panel::ModUpdate,false);
+                    const int top=rows.y(retro_panel::ModUpdate);
                     const auto* value=ui::text_width(tag)+ui::text_width(L"Download update")+5<=right-ui::left?
                         tag:L"Update available";
                     check_label(value,right-ui::text_width(value),top,right,top+ui::display_row,ui::ink,true);

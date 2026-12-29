@@ -16,8 +16,8 @@
 namespace engine_rate {
 static bool test=false,field=false,stats=false,fixed=false;
 static int stage=0,world_stage=0,battle_stage=0,world_test=0;
-// The menu's choice: 0 (the game's own cadence), 30 or 60.
-static int rate=0;
+// The menu's choice for each kind of scene: 0 (the game's own cadence), 30 or 60.
+static int field_rate=0,world_rate=0,battle_rate=0;
 // Which loop ran the last tick, and the tick's place inside one original
 // tick: 0 is the tick the original game would have run.
 enum Loop {no_loop,field_loop,world_loop,battle_loop};
@@ -774,7 +774,7 @@ static void __cdecl world_clock(void* cpu){
     if(!native_pose::fetch(world_vehicle,&vehicle_id,sizeof(vehicle_id)))vehicle_id=-1;
     // The 3x booster can hand the limiter back during presentation. Keep
     // the ride latched through that handoff until the vehicle changes.
-    const bool ride=!fixed&&rate==60&&vehicle_id>=16&&vehicle_id<=22;
+    const bool ride=!fixed&&world_rate==60&&vehicle_id>=16&&vehicle_id<=22;
     train::Cars cars;
     const bool supported=ride&&world_stage==2&&sites::original[0]&&train::project&&
         train::valid_cpu(cpu)&&train::read_cars(cars);
@@ -905,33 +905,45 @@ static bool install(){
         (void)found;}
     return true;
 }
-// The frame-rate option of the menu: 60 runs the engine itself at 60 in the field, on the world
-// map and in battle; 30 leaves the field and the world map to the game, which runs them at 30
-// already, and shows each tick of a battle in two frames; Original leaves every loop to the game. A marker file
+// The three loops share a timer. Changing an inactive zone must leave the
+// current deadline, animation phase and any world recovery trial intact.
 // FF8_geometry_engine60.enabled ("stage world battle [test]") fixes the stages for testing.
 static void apply(){
-    const bool full=rate==60&&!lent;
-    if(!full)world_pacing={};
-    if(full!=(stage>=3)){
-        deadline=last_tick=paced_at=0;
-        if(loop==world_loop)phase=sub=0;
+    const bool field_full=field_rate==60&&!lent;
+    const bool world_full=world_rate==60&&!lent;
+    if(field_full!=(stage>=3)){
+        resume_field_clock=true;
+        if(field)deadline=last_tick=paced_at=0;
         reset_field_animation();field_camera::reset();
         field_dialogue::clear();
         std::fill_n(script_after,32,ScriptPose{});
     }
-    stage=full?3:0;world_stage=full?2:0;battle_stage=rate?2:0;
+    if(world_full!=(world_stage>=2)){
+        world_pacing={};world_frames_held=0;train::ready=false;
+        for(auto& v:world_values){v.remainder=0;v.have=false;}
+        for(auto& c:world_clocks)c={};
+        if(loop==world_loop){phase=sub=0;deadline=last_tick=paced_at=0;}
+    }
+    stage=field_full?3:0;world_stage=world_full?2:0;battle_stage=battle_rate?2:0;
 }
-static void select(int fps){
+// Each kind of scene has its own loop, and each loop looks only at its own stage.
+static void select(int in_field,int in_world,int in_battle){
     if(!test||fixed)return;
-    if(rate!=fps){rate=fps;battle::frames_per_tick=battle::most_frames();}
+    field_rate=in_field;world_rate=in_world;
+    if(battle_rate!=in_battle){
+        battle_rate=in_battle;battle::frames_per_tick=battle::most_frames();
+        battle::over_ticks=battle::under_ticks=0;
+        if(loop==battle_loop&&!field)deadline=last_tick=paced_at=0;
+    }
     apply();
 }
+static void select(int fps){select(fps,fps,fps);}
 // The game's speed-up went on or off; true when that changed who paces fields and the world map.
 static bool lend(bool on){
     if(!test||fixed||lent==on)return false;
     lent=on;apply();
     log(on?"engine pace: the game's speed-up is on, its own limiter paces fields and the world map\n":"engine pace: the game's speed-up is off\n");
-    return rate==60;
+    return field_rate==60||world_rate==60;
 }
 static void load(){
     test=engine!=nullptr;

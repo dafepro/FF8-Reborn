@@ -4,6 +4,44 @@
 
 using namespace geo;
 
+static void zone_handoffs(){
+    namespace r=geo::engine_rate;
+    r::select(60);
+    r::field=false;r::loop=r::world_loop;
+    r::sub=1;r::phase=9;r::world_frames_held=4;
+    r::world_pacing.pending=true;r::world_pacing.released=2.;
+    r::deadline=r::last_tick=r::paced_at=3.;
+    r::select(30,60,0);
+    assert(r::world_pacing.pending&&r::world_pacing.released==2.);
+    assert(r::sub==1&&r::phase==9&&r::world_frames_held==4);
+    assert(r::deadline==3.&&r::last_tick==3.&&r::paced_at==3.);
+    r::select(30,30,0);
+    assert(!r::world_pacing.pending&&!r::world_pacing.released);
+    assert(!r::sub&&!r::phase&&!r::world_frames_held);
+    assert(!r::deadline&&!r::last_tick&&!r::paced_at);
+
+    // A field can resume while the last non-field loop was a battle.
+    r::loop=r::battle_loop;r::field=true;
+    r::select(60,30,0);r::resume_field_clock=false;
+    r::deadline=r::last_tick=r::paced_at=4.;
+    r::select(60,60,30);
+    assert(r::active()&&!r::resume_field_clock);
+    assert(r::deadline==4.&&r::last_tick==4.&&r::paced_at==4.);
+    r::select(30,60,30);
+    assert(!r::active()&&r::resume_field_clock&&!r::deadline&&!r::last_tick&&!r::paced_at);
+
+    r::field=false;
+    r::deadline=r::last_tick=r::paced_at=5.;
+    r::battle::frames_per_tick=1;r::battle::under_ticks=2;
+    r::select(60,30,30);
+    assert(r::battle::frames_per_tick==1&&r::battle::under_ticks==2&&r::deadline==5.);
+    r::select(60,30,60);
+    assert(r::battle::frames_per_tick==4&&!r::battle::under_ticks&&!r::deadline);
+    r::fixed=true;r::select(30,60,0);
+    assert(!r::lend(true)&&!r::lent&&r::stage==3&&!r::world_stage&&r::battle_stage==2);
+    r::fixed=false;
+}
+
 int main(){
     assert(QueryPerformanceFrequency(&frequency));
     wchar_t folder[MAX_PATH],path[MAX_PATH];
@@ -28,8 +66,8 @@ int main(){
     display_settings.load(path);
     retro_panel::handle_key(VK_F8,path,display_settings.retro);
     retro_panel::row=retro_panel::FPS;
-    static int selected=-1;
-    display_settings.engine_select=[](int rate){selected=rate;};
+    static int selected=-1,world=-1,battle=-1;
+    display_settings.engine_select=[](int in_field,int in_world,int in_battle){selected=in_field;world=in_world;battle=in_battle;};
     auto step=[&](UINT key,int setting){
         selected=-1;
         retro_panel::handle_key(key,path,display_settings.retro);
@@ -37,7 +75,7 @@ int main(){
         assert(display_settings.fps_setting==setting&&stored_fps()==setting);
         // The engine runs at that rate itself; on one the mod does not know, the choice waits.
         assert(display_settings.engine==(display_settings.engine_ready&&setting));
-        assert(selected==(display_settings.engine_ready?setting:0));
+        assert(selected==(display_settings.engine_ready?setting:0)&&world==selected&&battle==selected);
     };
     for(const bool ready:{false,true}){
         display_settings.engine_ready=ready;
@@ -63,6 +101,47 @@ int main(){
     retro_panel::handle_key(VK_RETURN,path,display_settings.retro);
     display_settings.load(path);
     assert(display_settings.wide_battle_menus&&!display_settings.wide_menus);
+    // A rate of its own for each kind of scene: absent it follows the general one, and nothing
+    // but its own row changes it.
+    {
+        using D=DisplaySettings;
+        assert(display_settings.fps_setting==60);
+        for(int zone=0;zone<D::zone_count;++zone)assert(display_settings.zone_fps[zone]==D::same_fps&&stored(retro_panel::zone_keys[zone])==-1);
+        const int* reached[]={&selected,&world,&battle};
+        for(int zone=0;zone<D::zone_count;++zone){
+            retro_panel::row=retro_panel::FieldFPS+zone;
+            auto press=[&](UINT key,int own){
+                retro_panel::handle_key(key,path,display_settings.retro);
+                assert(display_settings.zone_fps[zone]==own&&stored(retro_panel::zone_keys[zone])==own&&display_settings.fps_setting==60);
+                for(int z=0;z<D::zone_count;++z)assert(*reached[z]==(z==zone&&own!=D::same_fps?own:60));
+                assert(display_settings.engine==(battle!=0));
+            };
+            // The original fields and world map already run at 30: Original is offered for battles only.
+            if(zone==D::battle_zone){press(VK_RIGHT,0);press(VK_RIGHT,30);press(VK_RIGHT,60);press(VK_RIGHT,-1);press(VK_LEFT,60);press(VK_LEFT,30);press(VK_LEFT,0);press(VK_LEFT,-1);}
+            else{press(VK_RIGHT,30);press(VK_RIGHT,60);press(VK_RIGHT,-1);press(VK_LEFT,60);press(VK_LEFT,30);press(VK_LEFT,-1);}
+        }
+        assert(retro_panel::number(path,L"Display",L"FieldFPS",60)&&retro_panel::number(path,L"Display",L"WorldFPS",30)&&
+               retro_panel::number(path,L"Display",L"BattleFPS",0)&&retro_panel::number(path,L"Display",L"FPS",30));
+        display_settings.load(path);
+        assert(selected==60&&world==30&&battle==0&&!display_settings.engine);
+        display_settings.select_fps(0);assert(selected==60&&world==30&&battle==0);
+        display_settings.engine_ready=false;display_settings.select_fps(60);assert(!selected&&!world&&!battle);
+        display_settings.engine_ready=true;
+        for(int odd:{0,45,90,-2}){assert(retro_panel::number(path,L"Display",L"WorldFPS",odd));display_settings.load(path);assert(display_settings.zone_fps[D::world_zone]==D::same_fps);}
+        // The engine side: every loop looks at its own stage, with the game's speed-up on or off.
+        engine_rate::test=true;
+        for(int f:{0,30,60})for(int w:{0,30,60})for(int b:{0,30,60}){
+            engine_rate::select(f,w,b);
+            assert(engine_rate::stage==(f==60?3:0)&&engine_rate::world_stage==(w==60?2:0)&&engine_rate::battle_stage==(b?2:0));
+            assert(engine_rate::battle::most_frames()==(b==30?2:4)&&engine_rate::battle::frames_per_tick==engine_rate::battle::most_frames());
+            assert(engine_rate::lend(true)==(f==60||w==60));
+            assert(!engine_rate::stage&&!engine_rate::world_stage&&engine_rate::battle_stage==(b?2:0));
+            engine_rate::lend(false);
+            assert(engine_rate::stage==(f==60?3:0)&&engine_rate::world_stage==(w==60?2:0));
+        }
+        zone_handoffs();
+        engine_rate::test=false;
+    }
     assert(DeleteFileW(path));
-    std::puts("Original/30/60, menu widths and migration OK");
+    std::puts("Original/30/60, a rate for each kind of scene, menu widths and migration OK");
 }
