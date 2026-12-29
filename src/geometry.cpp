@@ -5072,8 +5072,7 @@ static void forget_deleted_context(){
     retro_panel::rematch_capture=false;
     engine_rate::last_hand::reset_picker();
     // In-game Exit can recycle the same field addresses in a new session.
-    engine_rate::steps_halved=false;
-    std::fill_n(engine_rate::script_after,32,engine_rate::ScriptPose{});
+    engine_rate::discard_field_steps();
     engine_rate::field_dialogue::clear();
     engine_rate::world_pacing={};
     engine_rate::train::ready=false;
