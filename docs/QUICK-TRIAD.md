@@ -1,6 +1,14 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.6** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.7** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Field motion and menu fixes in v1.7.8-qt.7
+
+- **HD animations** blends each joint as one rotation during movement transitions, between animation frames and when a stride resumes. Different angle encodings of the same pose now produce the same joint orientation. Test by tapping forward briefly and releasing while in run mode.
+- **Widescreen field scrolling** keeps the fractional camera position when presenting the scene in supported Western editions at normal speed and 60 FPS. This runs independently of HD animations. Walk slowly across an area where the camera follows the player. The local report's Field camera line counts valid samples and frames with a visible correction. Camera bounds, player coordinates and collision results remain under game control.
+- **Widescreen menus** keep the two parts of the play-time label together, anchor the selection hand at its native tip, and align the marked learning row with the other ability icons.
+
+The 3x speed booster still uses the original field timing. Fine stick headings, eased turns, joint blending and the camera correction resume when you switch back to normal speed at 60 FPS.
 
 ## Short steps and NPC contact in v1.7.8-qt.6
 

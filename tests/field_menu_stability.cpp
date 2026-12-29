@@ -120,7 +120,63 @@ static void overwrite(int w,int h,bool opening){
     demand(placed(closed,again.ops[0]).l==first&&closed.menu_y==original.menu_y,
            "dismissing the prompt preserves the first slot");
 }
+static void timer_label(int w,int h){
+    auto tile=sprite(490,382,16,16);
+    for(auto& v:tile.vertices){
+        v.uv[0][0]=(v.p[0]==490?0.f:.0625f)/(double_sheet()?2.f:1.f);
+        v.uv[0][1]=(v.p[1]==382?.5f:.5625f)/(double_sheet()?2.f:1.f);
+    }
+    demand(WideView::window_piece(tile.vertices.data()),"exercise a timer sprite sharing border UVs");
+    Frame f;f.w=w;f.h=h;f.mode=6;
+    f.ops={sprite(468,382,22,16),tile};f.ops[0].state.texture[0].id=4;
+    resolve_menu_layout(f,Frame{});
+    for(int direction:{0,1}){
+        if(direction)std::swap(f.ops[0],f.ops[1]);
+        const WideView view(f,true);
+        const auto a=placed(view,f.ops[direction]),b=placed(view,f.ops[1-direction]);
+        demand(std::abs(a.r-b.l)<.001f&&std::abs(b.r-b.l-16)<.001f,
+               "both halves of PLAY retain their widths and share one edge");
+    }
+    auto separated=[&](){
+        const WideView view(f,true);const auto b=placed(view,f.ops[0]);
+        demand(std::abs(b.r-b.l-16*view.menu_stretch)<.001f,"unrelated window stays stretched");
+    };
+    f.ops[0].state.scissor_on=true;separated();f.ops[0].state.scissor_on=false;
+    f.ops[0].target=3;separated();f.ops[0].target=4;
+    for(auto& v:f.ops[0].vertices)v.p[2]=.002f;
+    separated();
+}
+static void learn_list(int w,int h){
+    Frame f;f.w=w;f.h=h;f.mode=6;
+    // The Next LEVEL digits underneath the list approach the first
+    // hand from the left, on a different layer at the same screen Y.
+    f.ops={sprite(196,284,60,18)};
+    for(auto& v:f.ops[0].vertices)v.p[2]=.002f;
+    for(int i=0;i<10;++i){
+        auto icon=sprite(272,144+26*i,20,22);
+        icon.state.scissor_on=true;icon.state.scissor[2]=640;icon.state.scissor[3]=340;
+        f.ops.push_back(icon);
+    }
+    auto marker=sprite(252,144,16,24);marker.state=f.ops[1].state;
+    f.ops.push_back(marker);
+    f.ops.push_back(sprite(222,140,40,32,true));
+    resolve_menu_layout(f,Frame{});
+    float hand_x=0;
+    for(int row=0;row<10;++row){
+        const float top=144+26*row;
+        f.ops.back()=sprite(222,top-4,40,32,true);
+        f.ops[11]=sprite(252,top,16,24);f.ops[11].state=f.ops[1].state;
+        const WideView view(f,true);const auto hand=placed(view,f.ops.back());
+        if(!row)hand_x=hand.l;
+        demand(std::abs(hand.l-hand_x)<.001f,"the same hand column across varying hidden text");
+        const auto first=placed(view,f.ops[1]);
+        for(int i=1;i<=10;++i)
+            demand(std::abs(placed(view,f.ops[i]).l-first.l)<.001f,"learning marker cannot indent its row");
+        demand(std::abs(placed(view,f.ops[11]).l+20-first.l)<.001f,"preserve marker spacing");
+    }
+}
 static void verify(int w,int h){
+    timer_label(w,h);learn_list(w,h);
     overwrite(w,h,false);overwrite(w,h,true);
     Frame base=page(w,h,319);
     WideView ref(base,true);

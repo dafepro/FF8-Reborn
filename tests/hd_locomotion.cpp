@@ -20,14 +20,16 @@ template<class T> static T& cell(uint32_t addr){
     return *reinterpret_cast<T*>(p+(addr&4095));
 }
 static void frame(uint32_t address,int angle){
-    // Opposite directions through the wrap and a nonzero third axis.
+    // Independent one-axis sweeps let us measure angular timing exactly.
+    // The multi-axis cases compare physical matrices in field_joint_pose.
     const unsigned identity=address==idle?1:address<run?2:3;
     for(unsigned k=0;k<8;++k)cell<BYTE>(address+k)=BYTE(k*7+identity);
     for(unsigned offset:{8u,12u}){
         // The high bits are interleaved into the fourth byte.
         uint32_t packed=identity<<30;
         for(int k=0;k<3;++k){
-            const auto a=unsigned((k==1?-angle:angle+k*128)&1023);
+            const int component=offset==8?(k==0?angle:k==2?256:0):(k==2?-angle:k==0?128:0);
+            const auto a=unsigned(component&1023);
             packed|=(a&255)<<(k*8)|(a>>8)<<(24+2*k);
         }
         cell<uint32_t>(address+offset)=packed;
@@ -44,8 +46,9 @@ static void __cdecl draw(void*){
         BYTE* p=pose+offset;
         assert((p[3]&0xc0)==(pristine[offset+3]&0xc0));
         const int x=p[0]|((p[3]&3)<<8),y=p[1]|(((p[3]>>2)&3)<<8),z=p[2]|(((p[3]>>4)&3)<<8);
-        assert(((x+y)&1023)==0&&((z-x)&1023)==256);
-        if(offset==8)seen=x;else assert(seen==x);
+        assert(y==0);
+        if(offset==8){assert(z==256);seen=x;}
+        else assert(x==128&&((seen+z)&1023)==0);
     }
 }
 static int tick(uint32_t clip,int distance,int cursor=0,unsigned elapsed=1,bool steer=false){

@@ -114,6 +114,11 @@ static std::string snapshot(){
          s.field_sides,s.retro.mode,s.retro.motion_blur);
     line(out,"Layout rows=%d menu_edge=%d top=%d bottom=%d half_width=%d Reborn_scale=%d%%",
          f.raster_rows,f.menu_edge,f.menu_top,f.menu_bottom,f.menu_half_width,s.menu_scale);
+    if(f.valid&&in_game_menu(f)&&wide_picture()&&s.wide_menus){
+        const WideView view(f,true);
+        line(out,"Menu stretch=%.4f joined_tiles=%u marked_rows=%u",
+             view.menu_stretch,view.joined_tiles,view.marked_rows);
+    }
     line(out,"HD installed=%d textures=%d backgrounds=%d active=%d resident=%d (%s) large_canvases=%d",
          hd_pack_installed.load(),s.hd_textures,s.hd_backgrounds,bg::active,bg::field_now,
          room(bg::field?bg::field->name:nullptr).c_str(),bg::canvases_large);
@@ -128,6 +133,13 @@ static std::string snapshot(){
     namespace rate=engine_rate;
     line(out,"Field HD animations=%d transitions=%u ticks_blended=%u",s.hd_animations,
          rate::hd_locomotion::transitions,rate::hd_locomotion::samples);
+    const auto& motion=rate::hd_locomotion::history;
+    if(mode==1&&s.hd_animations&&motion.prior.model)
+        line(out,"Field pose clip=%u cursor=%u blend_tick=%u blocked=%u",
+             unsigned(motion.prior.clip),unsigned(motion.prior.cursor),motion.age,motion.stride.blocked);
+    line(out,"Field camera hook=%d follow=%d correction_px=%d,%d sampled=%u corrected=%u",
+         rate::field_camera::installed,field_scroll::last.follow,field_scroll::last.x,field_scroll::last.y,
+         field_scroll::sampled,field_scroll::corrected);
     line(out,"Field stride contact_hook=%d paused_ticks=%u resumes=%u",
          rate::field_contact::installed,rate::hd_locomotion::pauses,rate::hd_locomotion::resumes);
     line(out,"Field turns blended=%u analog_hook=%d reads=%u matched=%u intermediate=%u",

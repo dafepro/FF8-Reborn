@@ -192,6 +192,7 @@ struct WideView {
     // panels are widened to that picture and every block of text, icons or
     // images keeps its size and moves with the place it started at.
     float menu_stretch=1,menu_squeeze=1;
+    unsigned joined_tiles=0,marked_rows=0;
     struct MenuMove {float x,y;};
     std::unordered_map<const Op*,std::vector<MenuMove>> menu_moves;
     std::unordered_set<const Op*> menu_sprites;
@@ -212,12 +213,17 @@ struct WideView {
     }
     void spread_menu(const Frame& frame,double scale,int half_width){
         const float visible=float(frame.w/scale);
-        const bool general=general_menu_page(frame);
+        const bool general=general_menu_page(frame),fixed_page=in_game_menu(frame);
         menu_squeeze=640/visible;
         menu_stretch=std::clamp((visible*.5f-16)/half_width,1.f,1.5f);
         outer_width=frame.w;
         struct Piece {const Op* op;int first,count;Bounds box;int group;bool cursor;float depth;};
-        std::vector<Piece> pieces;
+        std::vector<Piece> pieces,fragments;
+        auto same_clip=[](const Piece& a,const Piece& b){
+            const auto& x=a.op->state;const auto& y=b.op->state;
+            return a.op->target==b.op->target&&x.scissor_on==y.scissor_on&&
+                   (!x.scissor_on||!memcmp(x.scissor,y.scissor,sizeof(x.scissor)));
+        };
         const MenuMove hold{std::numeric_limits<float>::quiet_NaN(),0};
         for(const auto& op:frame.ops){
             if(!menu_canvas_draw(op)){
@@ -240,10 +246,36 @@ struct WideView {
                 }
                 // Window borders and fills, and anything that spans the canvas, are widened.
                 const bool window=step==6&&uses_texture(op.state)&&!keyed&&window_piece(q);
-                if(window||box.r-box.l>=400)continue;
+                if(window){
+                    // The timer caption can cross a texture page. The right
+                    // tile then has the UVs of a window border. Defer small
+                    // footer pieces until both halves have been collected.
+                    if(fixed_page&&box.l>=440&&box.r<=536&&box.t>=368&&box.b<=408&&
+                       box.b-box.t>=10&&box.b-box.t<=24&&box.r-box.l<=32)
+                        fragments.push_back({&op,i,step,box,0,false,q->p[2]});
+                    continue;
+                }
+                if(box.r-box.l>=400)continue;
                 // The pointing hand follows what it points at and never leads it.
                 const bool cursor=step==6&&menu_hand(q,box.r-box.l,box.b-box.t);
                 pieces.push_back({&op,i,step,box,int(pieces.size()),cursor,q->p[2]});
+            }
+        }
+        constexpr float depth_step=.0005f/31;
+        const size_t rigid=pieces.size();
+        for(auto part:fragments){
+            // A small tile is only text if a rigid sprite on the same layer
+            // meets its entire vertical edge. Leave real window runs alone.
+            for(size_t i=0;i<rigid;++i){
+                const auto& label=pieces[i];
+                const auto& a=label.box;const auto& b=part.box;
+                if(label.cursor||label.count!=6||!uses_texture(label.op->state)||
+                   !same_clip(label,part)||std::abs(label.depth-part.depth)>depth_step+1e-6f||
+                   a.r-a.l>36||a.r-a.l<8||std::abs(a.r-b.l)>.5f||
+                   std::abs(a.t-b.t)>.5f||std::abs(a.b-b.b)>.5f)continue;
+                part.group=int(i);
+                pieces.push_back(part);
+                break;
             }
         }
         std::vector<int> order(pieces.size());
@@ -259,11 +291,9 @@ struct WideView {
                 if(left.cursor||right.cursor)continue;
                 // A confirmation box can overlap a save slot. Keep its text
                 // on its own layer, allowing one UI depth step for shadows.
-                constexpr float depth_step=.0005f/31;
-                if(general&&(left.op->target!=right.op->target||std::abs(left.depth-right.depth)>depth_step+1e-6f))continue;
+                if(general&&std::abs(left.depth-right.depth)>depth_step+1e-6f)continue;
                 // What a list clips stays apart from what points at it from outside.
-                const auto& sx=left.op->state;const auto& sy=right.op->state;
-                if(sx.scissor_on!=sy.scissor_on||(sx.scissor_on&&memcmp(sx.scissor,sy.scissor,sizeof(sx.scissor))))continue;
+                if(!same_clip(left,right))continue;
                 const float rows=std::min(x.b,y.b)-std::max(x.t,y.t),columns=std::min(x.r,y.r)-std::max(x.l,y.l);
                 const float height=std::min(x.b-x.t,y.b-y.t),width=std::min(x.r-x.l,y.r-y.l);
                 // Neighbours on a line, or lines stacked into a paragraph or a list column.
@@ -283,12 +313,38 @@ struct WideView {
                 block.t=std::min(block.t,box.t);block.b=std::max(block.b,box.b);
             }
         }
+        // A leading status marker (such as the GF learning triangle)
+        // is part of its row, but not the start of the icon column. Look
+        // for two distinct nearby rows that start at this icon's X.
+        std::unordered_map<int,float> column;
+        if(fixed_page)for(size_t i=0;i<pieces.size();++i){
+            const auto& icon=pieces[i];const auto& a=icon.box;
+            const int group=root(int(i));const auto& block=blocks.at(group);
+            const float lead=a.l-block.l;
+            if(icon.cursor||icon.count!=6||lead<14||lead>24||a.r-a.l<16||a.r-a.l>32||
+               a.b-a.t<16||a.b-a.t>32||block.b-block.t>40||column.count(group))continue;
+            const auto first=std::lower_bound(order.begin(),order.end(),a.l-.5f,
+                [&](int j,float l){return pieces[j].box.l<l;});
+            float row=0;bool found=false;
+            for(auto k=first;k!=order.end();++k){
+                const auto& other=pieces[*k];const auto& b=other.box;
+                if(b.l>a.l+.5f)break;
+                if(other.cursor||other.count!=6||!same_clip(icon,other)||
+                   std::abs(blocks.at(root(*k)).l-a.l)>.5f||
+                   std::abs(b.t-a.t)<18||std::abs(b.t-a.t)>104)continue;
+                if(found&&std::abs(row-b.t)>=18){column[group]=a.l;break;}
+                row=b.t;found=true;
+            }
+        }
+        joined_tiles=unsigned(pieces.size()-rigid);marked_rows=unsigned(column.size());
         // Selection changes can replace a help line with a longer one. Keep
         // its left edge fixed even when its length crosses half the canvas.
-        const bool fixed_page=in_game_menu(frame);
         auto offset=[&](int i){
-            const Bounds& block=blocks[root(i)];
-            const float anchor=!general&&block.r-block.l>=320?(block.l+block.r)*.5f:block.l;
+            const int group=root(i);
+            const Bounds& block=blocks.at(group);
+            const auto aligned=column.find(group);
+            const float anchor=aligned!=column.end()?aligned->second:
+                !general&&block.r-block.l>=320?(block.l+block.r)*.5f:block.l;
             float dx=(menu_stretch-1)*(anchor-320);
             if(fixed_page){
                 // Constrain a whole label as one unit. Clamping glyphs
@@ -313,8 +369,12 @@ struct WideView {
                     move.y=std::clamp(0.f,frame.menu_top-block.t,frame.menu_bottom-block.b);
             }
             if(pieces[i].cursor&&box.r>0&&box.l<640){
+                // The native fingertip stays in the same column when the
+                // selected row changes. Hidden stats behind a GF list or
+                // panel must never take ownership of the cursor.
+                if(fixed_page)move.x=(menu_stretch-1)*(box.r-320);
                 float nearest=1e9f;
-                for(size_t k=0;k<pieces.size();k++){
+                if(!fixed_page)for(size_t k=0;k<pieces.size();k++){
                     const Bounds& other=pieces[k].box;
                     if(pieces[k].cursor||std::min(box.b,other.b)-std::max(box.t,other.t)<=0||other.l<box.r-10||other.l>box.r+16||other.l-box.r>=nearest)continue;
                     nearest=other.l-box.r;move.x=offset(int(k));

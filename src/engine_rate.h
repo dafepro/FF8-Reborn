@@ -292,7 +292,14 @@ static void blend_limb_angles(BYTE* mix,const BYTE* a,const BYTE* b,unsigned bon
         out[3]=high;
     }
 }
-static void blend_keyframes(uint32_t table,PosePatches& patches){
+#include "field_rotation.h"
+#include "field_motion.h"
+#include "field_contact.h"
+#include "field_steering.h"
+#include "field_camera.h"
+#include "hd_locomotion.h"
+#include "field_turn_pose.h"
+static void blend_keyframes(uint32_t table,PosePatches& patches,const hd_locomotion::Sample* player=nullptr){
     for(unsigned i=0;i<32;++i){
         uint32_t model=0;BYTE m[0x80];
         if(!native_pose::fetch(table+4*i,&model,4)||!model||!native_pose::fetch(model,m,sizeof(m)))continue;
@@ -315,7 +322,11 @@ static void blend_keyframes(uint32_t table,PosePatches& patches){
         memcpy(mix,a,size);
         for(int k=0;k<3;++k){int16_t u,v;memcpy(&u,&a[2*k],2);memcpy(&v,&b[2*k],2);
             int16_t r=(int16_t)(u+((v-u)*(int)fraction)/16);memcpy(&mix[2*k],&r,2);}
-        blend_limb_angles(mix,a,b,bones,fraction);
+        // Only the controlled player's exclusive field clip opts into
+        // rotation-space interpolation. Shared data keeps its usual path.
+        if(player&&player->slot==i&&player->model==model&&player->data==data&&player->exclusive())
+            field_rotation::subframe(mix,a,b,bones,fraction);
+        else blend_limb_angles(mix,a,b,bones,fraction);
         // A keyframe crossing a page boundary must be writable on both pages
         // before touching the first. Otherwise it cannot be restored intact.
         const unsigned first=4096-(at&4095);
@@ -324,11 +335,6 @@ static void blend_keyframes(uint32_t table,PosePatches& patches){
         }else ++blend_skips;
     }
 }
-#include "field_motion.h"
-#include "field_contact.h"
-#include "field_steering.h"
-#include "hd_locomotion.h"
-#include "field_turn_pose.h"
 static void reset_field_animation(){
     hd_locomotion::reset();field_turn_pose::reset();field_contact::reset();field_steering::reset();
 }
@@ -338,8 +344,10 @@ static void __cdecl pose(void* cpu){
     if(patches.count){pose_original(cpu);return;}
     // The native builder discards the low four bits. Apply the fraction
     // directly to the temporary keyframe and leave the game's cursor alone.
-    if(active()&&stage>=3)blend_keyframes(models,patches);
-    if(display_settings.hd_animations)hd_locomotion::prepare(patches);
+    hd_locomotion::Sample player{};
+    const bool hd=hd_locomotion::identify(player);
+    if(active()&&stage>=3)blend_keyframes(models,patches,hd?&player:nullptr);
+    if(hd)hd_locomotion::prepare(patches,player);
     else reset_field_animation();
     {field_turn_pose::Guard turn;pose_original(cpu);}
     patches.restore();
@@ -493,7 +501,7 @@ static void enter(Loop which,unsigned divisor){
 static bool resume_field_clock=true;
 static void observe_field_tick(int mode,uint32_t frames){
     field=stage>=1&&mode==1&&frames!=swap_frames;swap_frames=frames;
-    if(!field){resume_field_clock=true;reset_field_animation();}
+    if(!field){resume_field_clock=true;reset_field_animation();field_camera::reset();}
 }
 static void __cdecl limiter(void* cpu){
     if(!active()||stage<3){resume_field_clock=true;limiter_original(cpu);deadline=0;return;}
@@ -833,6 +841,7 @@ static bool install(){
         for(const auto& site:field_movement::sites)if(!redirect(site))return false;
         for(const auto& site:field_dialogue::sites)if(!redirect(site))return false;
         install_gameplay(matches,redirect);
+        field_camera::installed=matches(field_camera::projection)&&redirect(field_camera::projection);
         field_contact::installed=matches(field_contact::site)&&redirect(field_contact::site);
         field_steering::installed=matches(field_steering::site)&&redirect(field_steering::site);
         log(field_steering::installed?"field steering: analog heading available\n":
@@ -870,7 +879,7 @@ static void apply(){
     if(full!=(stage>=3)){
         deadline=last_tick=paced_at=0;
         if(loop==world_loop)phase=sub=0;
-        reset_field_animation();
+        reset_field_animation();field_camera::reset();
         field_dialogue::clear();
         std::fill_n(script_after,32,ScriptPose{});
     }

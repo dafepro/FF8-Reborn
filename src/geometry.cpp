@@ -4511,7 +4511,8 @@ static void draw_title_fire(GLuint target,const std::array<int,4>& src,
     if(pipeline.bind_sampler)pipeline.bind_sampler(0,sampler);
 }
 // When a scene changes, its replay may not be validated yet. Scale this swap's actual image, never an old parity sample.
-static bool present_native_layout(const Frame& f,const WideView& v,GLuint target=0){
+#include "field_scroll.h"
+static bool present_native_layout(const Frame& f,const WideView& v,GLuint target=0,field_scroll::Shift shift={}){
     const bool field=f.layout()==1;
     const bool results=f.mode==after_battle_mode;
     if(results&&!v.menu)return false;
@@ -4555,7 +4556,10 @@ static bool present_native_layout(const Frame& f,const WideView& v,GLuint target
     pBindFramebuffer(GL_DRAW_FRAMEBUFFER,target);glDrawBuffer(target?GL_COLOR_ATTACHMENT0:GL_BACK);
     glClearColor(0,0,0,1);real_clear(GL_COLOR_BUFFER_BIT);
     pBindFramebuffer(GL_READ_FRAMEBUFFER,encounter_native.fbo);glReadBuffer(GL_COLOR_ATTACHMENT0);
-    pBlitFramebuffer(sx,sy,sx+sw,sy+sh,dx,dy,dx+dw,dy+dh,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+    field_scroll::paint(sx,sy,sw,sh,dx,dy,dw,dh,h,shift);
+    field_scroll::last=shift;
+    if(shift.follow)++field_scroll::sampled;
+    if(shift.x||shift.y)++field_scroll::corrected;
     if(f.opening==Frame::Opening::white_title&&dx>0){
         // Continue the actual edge pixels, including fades, without changing
         // the logo's aspect ratio or the user's chosen display filter.
@@ -4709,6 +4713,8 @@ static BOOL WINAPI swap_hook(HDC handle){
     if(accessibility_test)test_input_poll();
     double t=now(),dt=last_swap?t-last_swap:0;last_swap=t;sources++;
     bool native_endpoint=false,published=false,native_scaled=false;
+    field_scroll::Shift scroll{};
+    field_scroll::last={};
     bool measure_world=false,entering_battle=false;
     try {
         int mode=game_mode();
@@ -4929,13 +4935,16 @@ static BOOL WINAPI swap_hook(HDC handle){
         // The atlas is a 2D interface inside world mode. Never match an atlas
         // capture with terrain, or replay a stale pointer during a native wait.
         if(pair&&mode==2&&!atlas_open&&WideView(previous,true).full_map)pair=false;
-        // A prerendered field has a fixed camera. At the original frame rate
-        // the game already composed the actors, masks and animated tiles.
+        // The game already composed the actors, masks and animated tiles.
+        // Apply the camera fraction to that whole picture, never to the UI.
+#ifdef GEO_NATIVE_CAPTURE
+        if(pair&&mode==1&&!native_endpoint)scroll=field_scroll::resolve(current,transition);
+#endif
         if(deck_renderer&&candidate&&wide_picture()&&
            current.layout()==1&&pair&&!current.menu_edge&&transition.outer_width&&field_blur::preferred){
             field_blur::prepare(current);
-            if(current.reactive_sides){
-                native_scaled=present_native_layout(current,transition);
+            if(current.reactive_sides||scroll.follow){
+                native_scaled=present_native_layout(current,transition,0,scroll);
                 native_endpoint=native_scaled;
             }
         }
@@ -4981,7 +4990,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     }else if(published&&enabled&&wide_picture()&&!native_endpoint&&
        (current.layout()==6||current.menu_edge||current.layout()==1||current.travel!=Frame::Travel::none)){
         try{
-            native_scaled=present_native_layout(current,WideView(current,true));
+            native_scaled=present_native_layout(current,WideView(current,true),0,scroll);
         }
         catch(const std::exception& e){log(e.what());log("\n");}
     }

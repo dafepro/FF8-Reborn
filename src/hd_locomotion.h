@@ -61,7 +61,7 @@ struct History {
     bool moved,edge,pending_steer;
     unsigned age;
     BYTE displayed[keyframe_bytes],source[keyframe_bytes];
-    int16_t arc[max_bones-1][3];
+    field_rotation::Quaternion arc[max_bones-1];
 };
 static History history{};
 static void reset(){history.prior.model=0;}
@@ -87,35 +87,25 @@ static bool apply(const Sample& s,const BYTE* target,PosePatches& patches){
     }
     return store(at+8,history.displayed+8,size-8);
 }
-// Blend from the last visible pose to the live target. Adding the first
-// frame's error to every later frame can swing a leg past both poses.
-// Unwrap the target relative to its previous arc across the 180-degree seam.
+// Blend whole local rotations from the last displayed pose to the live
+// target. Keep the root and the two upper bits of every target joint.
 static void ease(const Sample& s,const BYTE* target,bool start){
     auto& h=history;
     if(start)memcpy(h.source,h.displayed,s.size());
-    const int t=int(h.age),n=duration,den=n*n*n,weight=t*t*(3*n-2*t);
+    const double t=double(h.age)/duration,weight=t*t*(3-2*t);
     for(unsigned bone=2;bone<=s.bones;++bone){
-        BYTE* dst=h.displayed+4*bone;
-        const BYTE *from=h.source+4*bone,*to=target+4*bone;
-        BYTE flags=to[3]&0xc0;
-        for(int k=0;k<3;++k){
-            const int shift=2*k;
-            const int a=from[k]|(((from[3]>>shift)&3)<<8);
-            const int b=to[k]|(((to[3]>>shift)&3)<<8);
-            auto& arc=h.arc[bone-2][k];
-            const int last=start?0:arc;
-            arc=int16_t(last+(((b-a-last+512)&1023)-512));
-            const int angle=(a+(arc*weight+(arc<0?-den/2:den/2))/den)&1023;
-            dst[k]=BYTE(angle);flags|=BYTE((angle>>8)<<shift);
-        }
-        dst[3]=flags;
+        const unsigned i=4*bone;
+        field_rotation::between(h.displayed+i,h.source+i,target+i,weight,
+                                target[i+3],&h.arc[bone-2],start);
     }
 }
-static void prepare(PosePatches& patches){
-    Sample s{};
+static bool identify(Sample& s){
+    return display_settings.hd_animations&&active()&&stage==3&&efigs()&&
+           !retro_panel::is_open()&&!quick_rematch::capturing()&&s.read()&&s.clip!=Clip::other;
+}
+static void prepare(PosePatches& patches,const Sample& s){
     BYTE target[keyframe_bytes];
-    if(!active()||stage!=3||!efigs()||retro_panel::is_open()||quick_rematch::capturing()||
-       !s.read()||s.clip==Clip::other||!native_pose::fetch(s.address(),target,s.size())){reset();return;}
+    if(!native_pose::fetch(s.address(),target,s.size())){reset();return;}
     auto& h=history;
     const auto& p=h.prior;
     const unsigned elapsed=s.tick-p.tick;

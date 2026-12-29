@@ -56,7 +56,7 @@ struct Stride {
         if(!original(s,phase>>4,patches,a))return false;
         if(phase&15){
             if(!original(s,((phase>>4)+1)%(s.length>>4),patches,b))return false;
-            blend_limb_angles(out,a,b,s.bones,phase&15);
+            field_rotation::subframe(out,a,b,s.bones,phase&15);
         }else memcpy(out+8,a+8,s.size()-8);
         return true;
     }

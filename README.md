@@ -7,7 +7,7 @@
 >
 > Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> **v1.7.8-qt.6** integrates Reborn 1.7.8 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
+> **v1.7.8-qt.7** integrates Reborn 1.7.8 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
 
 **[Install Quick Triad on Windows or Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 
