@@ -34,6 +34,9 @@ static void check_image(GLuint texture,int side,const std::vector<BYTE>& expecte
     glPopClientAttrib();
     check_state();assert(pixels==expected);
 }
+// Simulate a driver refusing a map. The same page must still be sent
+// from host memory and no pixel store or PBO binding can leak.
+static void* APIENTRY refuse_map(GLenum,GLintptr,GLsizeiptr,GLbitfield){return nullptr;}
 static void pages(){
     std::vector<BYTE> pixels(size_t(td::HD)*td::HD*4);
     for(size_t n=0;n<pixels.size();++n)pixels[n]=BYTE(n*7+(n>>12));
@@ -45,6 +48,14 @@ static void pages(){
     const GLuint reused=td::hd_keep(1000,pixels.data());
     assert(reused==first);
     check_image(reused,td::HD,pixels);
+    if(td::hd_transfer.buffer&&!td::hd_transfer.disabled){
+        td::hd_transfer.map=refuse_map;
+        td::hd_cache.clear();
+        for(auto& value:pixels)value^=0x2e;
+        const GLuint check=td::hd_keep(1001,pixels.data());
+        assert(td::hd_transfer.disabled);
+        check_image(check,td::HD,pixels);
+    }
 }
 static void tiles(){
     std::vector<BYTE> pack(2*td::HTILE);
@@ -107,7 +118,8 @@ int main(){
         assert(get(GL_READ_FRAMEBUFFER_BINDING)==0);
         check_state();
     }
-    assert(wglMakeCurrent(nullptr,nullptr)&&wglDeleteContext(rc));
+    assert(wglMakeCurrent(nullptr,nullptr)&&delete_context_hook(rc));
+    assert(!td::hd_transfer.buffer&&!td::hd_transfer.disabled&&!td::hd_transfer.map&&!td::hd_transfer.unmap);
     ReleaseDC(window,drawable);DestroyWindow(window);
     puts("HD filter pages, sparse tiles, readback and orientation preserve pixel stores and buffers.");
 }

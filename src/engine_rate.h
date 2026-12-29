@@ -473,6 +473,13 @@ static void own_compositor_flush(){
     compositor_flush_original=(HRESULT(WINAPI*)())*slot;*slot=(void*)compositor_flush;
     VirtualProtect(slot,4,protect,&ignored);
 }
+// Keep ordinary frame debt so alternating heavy and light ticks average
+// the selected rate. A single frame lasting over two periods is different:
+// the missed frame cannot be recovered by bursting the next one.
+static double frame_anchor(double target,double previous,double finished,double period){
+    if(previous>0&&finished-previous>2*period)return finished;
+    return std::max(target,finished-period);
+}
 static double wait_frame(double rate){
     if(!pace_timer){
         pace_timer=CreateWaitableTimerExW(nullptr,nullptr,0x00000002,TIMER_MODIFY_STATE|SYNCHRONIZE);
@@ -481,9 +488,11 @@ static double wait_frame(double rate){
     double period=1./rate;
     double time=now();
     if(swap_entry>0){span_swap+=time-swap_entry;++spans;}
-    if(deadline<=0||time-deadline>.1)deadline=time;
+    // Only a fresh clock starts one period from now. On an existing clock
+    // a loading pause is already late and needs no additional sleep.
+    if(deadline<=0)deadline=time;
     deadline+=period;
-    if(time>deadline){++skips_refused;++late_total;++late_frames;deadline=std::max(deadline,time-period);}
+    if(time>deadline){++skips_refused;++late_total;++late_frames;}
     else{
         LARGE_INTEGER due;due.QuadPart=-(LONGLONG)std::max(1.,std::ceil((deadline-time)*1e7));
         if(!pace_timer||!SetWaitableTimer(pace_timer,&due,0,nullptr,nullptr,FALSE)||
@@ -493,6 +502,7 @@ static double wait_frame(double rate){
         }
         time=now();
     }
+    deadline=frame_anchor(deadline,paced_at,time,period);
     limiter_exit=time;paced_at=time;
     return time;
 }
@@ -680,7 +690,7 @@ static void tilt_rate(bool halved){
 }
 static void __cdecl world_update(void* cpu){
     WorldFrameCost::Update timed(world_cost);
-    WorldTextures::Update textures;
+    PageRetirement::Update textures;
     const int effective=world_stage_now();
     tilt_rate(effective>=2);
     if(effective<2){
@@ -717,12 +727,11 @@ static void __cdecl world_limiter(void* cpu){
     const int effective=world_stage_now();
     enter(world_loop,effective?2:1);++world_ticks;
     const double arrived=now();
-    // Release the previous frame after its limiter wait. The next world
-    // sample includes this cost because it starts at the limiter exit.
+    // Native timing can omit a swap. Retire those pages here as before.
     if(!effective&&!world_pacing.reduced){
         world_limiter_original(cpu);
         world_cost.finish(lent?WorldFrameCost::boost:WorldFrameCost::native,arrived,now());
-        world_textures.flush();
+        page_retirement.flush();
         deadline=last_tick=paced_at=0;
         phase=sub=0;
         return;
@@ -730,7 +739,6 @@ static void __cdecl world_limiter(void* cpu){
     pace(cpu,world_pacing.reduced?30.:60.);
     world_cost.finish(world_pacing.reduced?WorldFrameCost::recovery:WorldFrameCost::full,arrived,last_tick);
     if(!fixed&&world_stage==2)world_pacing.sample(arrived,last_tick,!train_ride);
-    world_textures.flush();
 }
 #include "engine_battle.h"
 #include "quick_rewards.h"
@@ -967,7 +975,9 @@ static void load(){
 static void tick(int mode,double time){
     if(!test||!engine)return;
     if(mode!=2){
-        world_textures.flush();world_cost.leave();
+        // An eligible field batch is retired by timed_swap after presentation.
+        if(mode!=1||!page_retirement.field_batch)page_retirement.flush();
+        world_cost.leave();
         world_pacing={};world_frames_held=0;
         if(loop==world_loop){loop=no_loop;phase=sub=0;train::ready=false;}
     }

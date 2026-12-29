@@ -80,6 +80,22 @@ static void __cdecl native_limit(void* cpu){
     *static_cast<uint32_t*>(cpu)=7;
     rate::guest_return(cpu);
 }
+static void late_frame_recovery(){
+    for(int rate_hz:{15,30,45,60,90}){
+        const double step=1./rate_hz,last=3.,target=last+step;
+        // Normal jitter and work that overran by half a frame keep phase.
+        assert(rate::frame_anchor(target,last,target,step)==target);
+        assert(rate::frame_anchor(target,last,target+.5*step,step)==target);
+        // Repeated small overruns do not count as one long pause.
+        const double late=target+1.25*step;
+        assert(rate::frame_anchor(target,last+step,late,step)==late-step);
+        // A one-time load or oversleep spaces the next frame normally.
+        for(double stall:{2.1*step,.250}){
+            const double end=last+stall;
+            assert(rate::frame_anchor(target,last,end,step)==end);
+        }
+    }
+}
 static void movie_handoff(){
     assert(QueryPerformanceFrequency(&geo::frequency));
     static uint32_t pages[0x3000]{};
@@ -126,6 +142,7 @@ static void movie_handoff(){
     }
 }
 int main(){
+    late_frame_recovery();
     // Empty guest table for animation queries in the real script scheduler.
     std::vector<uint32_t> pages(0x2000);
     geo::native_pose::guest_page_table=pages.data();

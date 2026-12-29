@@ -90,6 +90,21 @@ static void work(int frames,double ms){
         p.sample(p.released+time,p.released+std::max(time,p.reduced?1./30.:1./60.),!rate::train_ride);
     }
 }
+static void loading_recovery(){
+    auto& p=rate::world_pacing;
+    rate::loop=rate::world_loop;
+    rate::phase=rate::sub=0;
+    p={};
+    begin(0,2);
+    // Two expensive initial uploads followed by twelve healthy frames.
+    work(1,180);work(2,50);work(10,19);work(12,16.75);begin(0,2);
+    // A pause in the same scene must restart the settling check.
+    work(1,130);work(12,27);work(12,16.75);begin(0,2);
+    // Real sustained pressure still trips the original 24-frame response.
+    work(1,130);work(12,27);work(11,21);begin(0,2);
+    work(1,21);begin(0,0);
+    p={};
+}
 static void probe_recovery(){
     auto& p=rate::world_pacing;
     rate::loop=rate::world_loop;
@@ -359,6 +374,7 @@ static void check_edition(){
         assert(call(draw)==1&&encounters==2);
     }
     pacing();
+    loading_recovery();
     probe_recovery();
     for(uint32_t id=0;id<16;++id)begin(id,2);
     begin(23,2);begin(0x10010,2); // full-width selector

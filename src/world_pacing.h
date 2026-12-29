@@ -6,6 +6,8 @@ struct WorldPacing {
     bool reduced=false,pending=false;
     double released=0,work=0,elapsed=0;
     unsigned count=0,over=0;
+    bool settling=true;
+    double first_half=0;
     // Windows at the current rate. A failed recovery extends the wait
     // between trials to 2, 4, then 8 windows of 36 original ticks.
     unsigned windows=0,retry=0,cooldown=0;
@@ -16,7 +18,11 @@ struct WorldPacing {
         const bool valid=released>0&&busy>=0&&span>=busy&&span<.1;
         released=finished;
         // Loading, focus changes and debugger stops are not normal frames.
-        if(!valid){clear_window();pending=false;windows=0;return;}
+        if(!valid){
+            clear_window();pending=false;windows=0;
+            settling=!reduced&&!retry;
+            return;
+        }
         if(pending)return;
         work+=std::min(busy,1./30.);
         elapsed+=std::min(span,.050);
@@ -29,8 +35,14 @@ struct WorldPacing {
                 pending=true;
                 return;
             }
+            if(settling&&count==12)first_half=elapsed;
             if(count<24)return;
             pending=over>=4&&elapsed>count/55.;
+            // Loading a map can stall the first few frames. Only in the
+            // first window after entry or a pause, check whether the last
+            // twelve frames already sustained 58 FPS before dropping to 30.
+            if(settling&&allow_probe&&elapsed-first_half<=12./58.)pending=false;
+            settling=false;
             if(!pending&&retry&&++windows>=5)retry=0; // two seconds at 60
         }else{
             if(count<36)return;

@@ -1,23 +1,36 @@
 #pragma once
-// The world creates page textures and short-lived filter targets in pairs.
+// Fields and the world map create temporary page textures and filter targets.
 // Deleting each one while the GPU is still drawing its page serializes the
-// driver. Retire their GL names together after the limiter wait, once the
-// GPU has had time to finish.
+// driver. Retire their GL names together after presentation, so the next
+// limiter wait can absorb the cost.
 // Only the game's observed 2D page allocations can enter the batch.
-struct WorldTextures {
-    struct Slot {GLuint id=0;bool page=false;};
+struct PageRetirement {
+    struct Slot {GLuint id=0;bool page=false,field=false;};
     // A collision only drops an optimization. The full GL name must match.
     std::array<Slot,512> slots{};
     std::array<GLuint,128> retired{};
     unsigned count=0;
-    unsigned batches=0,batched=0,immediate=0;
-    double cleanup=0;
-    bool active=false;
+    struct Stats {
+        unsigned batches=0,batched=0,immediate=0;
+        double cleanup=0;
+        void report(FILE* stream,const char* mode){
+            if(stream&&(batches||immediate))
+                fprintf(stream,"%s pages retired %u in %u batches, %u immediate | %.3f ms per batch\n",
+                        mode,batched,batches,immediate,batches?1000*cleanup/batches:0.);
+            *this={};
+        }
+    } world_stats,field_stats;
+    // The engine may tear down its guest pages before it deletes GL
+    // objects on Exit. Use only the mode sampled at the frame boundary.
+    int presented_mode=-1;
+    bool in_world=false,field_batch=false;
+    bool in_field()const;
     Slot& slot(GLuint id){return slots[id%slots.size()];}
     void forget(GLuint id){if(id&&slot(id).id==id)slot(id)={};}
-    void generated(GLuint id){if(active&&id)slot(id)={id,false};}
+    void generated(GLuint id,bool field=false){if((in_world||field)&&id)slot(id)={id,false,field};}
     void image(GLuint id,GLsizei w,GLsizei h,const void* pixels){
-        if(!active||!id||slot(id).id!=id)return;
+        if(!id||slot(id).id!=id)return;
+        if(!(slot(id).field ? in_field() : in_world)){forget(id);return;}
         slot(id).page=w==h&&(pixels?w==256:w==512);
     }
     bool pending(GLuint id)const{
@@ -32,16 +45,15 @@ struct WorldTextures {
         if(draw||read)pBindFramebuffer(GL_FRAMEBUFFER,0);
         const double start=now();
         real_delete_textures(GLsizei(count),retired.data());
-        cleanup+=now()-start;++batches;batched+=count;
-        count=0;
+        auto& stats=field_batch?field_stats:world_stats;
+        stats.cleanup+=now()-start;++stats.batches;stats.batched+=count;
+        count=0;field_batch=false;
         if(draw)pBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);
         if(read)pBindFramebuffer(GL_READ_FRAMEBUFFER,read);
     }
     void report(FILE* stream){
-        if(stream&&(batches||immediate))
-            fprintf(stream,"world pages retired %u in %u batches, %u immediate | %.3f ms per batch\n",
-                    batched,batches,immediate,batches?1000*cleanup/batches:0.);
-        batches=batched=immediate=0;cleanup=0;
+        world_stats.report(stream,"world");
+        field_stats.report(stream,"field");
     }
     void use(GLuint id){
         // A legacy bind can recreate a deleted name without glGenTextures.
@@ -56,11 +68,11 @@ struct WorldTextures {
         use(id);
         if(point!=GL_COLOR_ATTACHMENT0)forget(id);
     }
-    bool defer(GLsizei n,const GLuint* ids);
+    bool defer(GLsizei n,const GLuint* ids,bool field=false);
     struct Update {
         bool owner;
         Update();
         ~Update();
     };
 };
-static WorldTextures world_textures;
+static PageRetirement page_retirement;

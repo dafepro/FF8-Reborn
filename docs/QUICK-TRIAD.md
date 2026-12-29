@@ -2,6 +2,16 @@
 
 Quick Triad **v1.7.9-qt.2** combines Reborn 1.7.9 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **Smooth Field Animations** option under **Display** requires 60 FPS at normal speed.
 
+## Renderer changes under test
+
+The development build releases temporary field and world textures in batches after presentation. This keeps driver waits out of the interval between the frame deadline and the swap. The log reports field and world batches separately. A long loading pause no longer adds a full frame of sleep or forces the next frame to catch up immediately.
+
+When entering the world map at 60 FPS, the game checks whether the last 12 frames of the first 24-frame sample have already recovered to at least 58 FPS. If so, it stays at 60 and resumes the regular checks. This exception does not apply during train rides or recovery trials.
+
+HD textures keep their original pixel values, including transparency and filtering at tile boundaries. Full pages can use an OpenGL upload buffer. If the driver cannot map it, the renderer returns to direct uploads. Battle replay can share a fully covered HD page until the game changes its contents. Earlier frames retain the previous image.
+
+Dense battles such as X-ATM092 at Dollet could show the HUD over a black screen. Rebuilding the interpolated poses could exhaust the engine's 16,384 drawing slots. The renderer now reuses a continuous block at the end of the draw list only when every slot there belongs to geometry being replaced. If there is too little space, it keeps the original pose for that tick.
+
 ## World map performance in v1.7.9-qt.2
 
 Select **60 FPS** and keep **HD textures** enabled. The game now collects temporary world texture names and frees them together after the frame limiter wait. Texture bindings and cache entries are cleared immediately. A texture still attached to the active framebuffer, an unknown texture or a change in graphics context takes the conservative path. The log records how many textures were released in each reporting interval and the average time per batch.

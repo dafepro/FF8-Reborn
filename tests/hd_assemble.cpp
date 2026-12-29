@@ -32,9 +32,18 @@ static void reference(BYTE* output,bool partial){
         }
     }
 }
-static void run(int pasted,bool partial,int alpha){
+static void run(int pasted,bool partial,int alpha,bool flat=false){
     for(unsigned i=0;i<page.size();++i)page[i]=i%4==3&&alpha>=0?BYTE(alpha):next_byte();
     for(int i=0;i<256;++i){tiles[i]=(i*53)%256<pasted?i:0xffffffffu;dirty[i]=i%49==0||i==255;}
+    if(flat){
+        for(size_t n=0;n<page.size();n+=4){
+            page[n]=93;page[n+1]=252;page[n+2]=7;page[n+3]=BYTE(alpha);
+        }
+        // Changes in the sampling halo must still reach the next tile.
+        page[(15*256+15)*4]^=255;
+        page[(16*256+32)*4+3]^=255;
+        page[(239*256+239)*4+2]^=255;
+    }
     Bytes expected(td::HD*td::HD*4,77),actual=expected;
     reference(expected.data(),partial);
     const auto assemble=[&]{assert(td::hd_assemble(page.data(),tiles,actual.data(),partial?dirty:nullptr));};
@@ -58,7 +67,33 @@ static void run(int pasted,bool partial,int alpha){
     printf("%d pack tiles, %s, alpha %d: %.3f ms median\n",pasted,partial?"7 dirty":"full",alpha,runs[5]);
 #endif
 }
+static void check_tile_keys(){
+    uint64_t v=1;
+    for(auto& w:td::hd_weight){w=v;v*=0x9E3779B97F4A7C15ULL;}
+    for(int stride:{64,67,1024,1032}){
+        Bytes storage(1+16*stride);BYTE* tile=storage.data()+1;
+        for(int round=0;round<32;++round){
+            for(auto& b:storage)b=round>2?next_byte():BYTE(round*127);
+            if(round==1)tile[15*stride+15*4]^=8;
+            if(round==2)for(int y=0;y<16;++y)for(int x=0;x<16;++x)
+                tile[y*stride+x*4+3]=next_byte();
+            const auto pixel=[&](int x,int y){
+                const BYTE* p=tile+y*stride+x*4;
+                return (p[2]>>3)|((p[1]>>3)<<5)|((p[0]>>3)<<10);
+            };
+            uint64_t key=0;int detail=0;
+            for(int y=0;y<16;++y)for(int x=0;x<16;++x){
+                const auto q=pixel(x,y);
+                key+=uint64_t(q)*td::hd_weight[y*16+x];
+                detail+=(x&&q!=pixel(x-1,y))+(y&&q!=pixel(x,y-1));
+            }
+            int actual=-1;
+            assert(td::hd_tile_key(tile,stride,actual)==key&&detail==actual);
+        }
+    }
+}
 int main(){
+    check_tile_keys();
     for(auto& byte:pack)byte=next_byte();
     // Exercise all 256 selector patterns with boundary and rounded endpoints.
     for(unsigned i=0;i<256;++i){
@@ -71,6 +106,7 @@ int main(){
     assert(WriteFile(td::hd_file,pack.data(),DWORD(pack.size()),&written,nullptr)&&written==pack.size());
     run(20,false,-1);run(20,false,255);run(0,false,0);run(256,false,255);run(256,false,-1);run(20,true,-1);
     run(256,false,0);run(256,false,127);run(256,true,127);run(256,true,-1);
+    run(0,false,0,true);run(0,false,255,true);run(20,false,127,true);run(0,true,127,true);
     CloseHandle(td::hd_file);
     puts("HD pages and individual tiles match the scalar reference.");
 }
