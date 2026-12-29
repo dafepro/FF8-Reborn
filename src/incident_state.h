@@ -117,12 +117,18 @@ static std::string snapshot(){
     line(out,"HD installed=%d textures=%d backgrounds=%d active=%d resident=%d (%s) large_canvases=%d",
          hd_pack_installed.load(),s.hd_textures,s.hd_backgrounds,bg::active,bg::field_now,
          room(bg::field?bg::field->name:nullptr).c_str(),bg::canvases_large);
+    const auto& models=hd_field_models::totals;
+    line(out,"Field HD models=%d visible_materials=%d selected_visible=%d draws=%u refined=%u skipped=%u",
+         s.hd_models,hd_model_picker::visible.count,hd_model_picker::visible.index(hd_model_picker::chosen)>=0,
+         models.materials,models.draws,models.skipped);
     line(out,"QoL QuickRewards=%d ReuseHand=%d QuickRematch=%d CardTarget=%d Draw100=%d GFAP=%d",
          s.quick_rewards,s.reuse_hand,s.quick_rematch,s.card_target,s.draw_100,s.ap_multiplier);
     line(out,"FPS setting=%s measured=%s",s.fps_setting?std::to_string(s.fps_setting).c_str():"original",
          s.fps_counter&&fps_counter::rate>=0?std::to_string(fps_counter::rate).c_str():"unavailable");
 #ifdef GEO_NATIVE_CAPTURE
     namespace rate=engine_rate;
+    line(out,"Field HD animations=%d transitions=%u ticks_blended=%u",s.hd_animations,
+         rate::hd_locomotion::transitions,rate::hd_locomotion::samples);
     line(out,"Engine hooks=%d 3x=%s field_stage=%d world_stage=%d battle_stage=%d field_tick=%d odd=%d",
          rate::test,!rate::test||rate::fixed?"unknown":rate::lent?"on":"off",
          rate::stage,rate::world_stage_now(),rate::battle_stage,rate::field,rate::odd);

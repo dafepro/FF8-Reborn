@@ -48,6 +48,9 @@ int main(){
     tap(XINPUT_GAMEPAD_START|XINPUT_GAMEPAD_BACK);
     assert(open&&capture_pad&&selected()==Aspect&&section_view()==Section::Display&&active_profile==8);
     assert(panel_key(VK_TAB));
+    const bool prior_engine=display_settings.engine_ready;
+    display_settings.engine_ready=false;assert(!editable(s,HDAnimations));
+    display_settings.engine_ready=true;assert(editable(s,HDAnimations));
     for(const Row setting:display_order){
         assert(section_view()==Section::Display&&selected()==setting);
         tap(XINPUT_GAMEPAD_DPAD_DOWN);
@@ -57,6 +60,23 @@ int main(){
     key(VK_DOWN);assert(choosing_section&&pending_section==Section::Display);
     key(VK_RETURN);assert(!choosing_section&&selected()==Aspect);
     key(VK_DOWN);key(VK_UP);assert(selected()==Aspect);
+    assert(!display_settings.hd_models&&!display_settings.hd_animations);
+    row=HDAnimations;key(VK_RIGHT);
+    assert(display_settings.hd_animations&&read_int(L"Display",L"HDAnimations")==1);
+    row=HDModels;key(VK_RETURN);assert(!display_settings.hd_models);
+    hd_model_picker::next.add(0xDEADBEEF67421234ULL);
+    hd_model_picker::next.add(0x12233445ULL);
+    hd_model_picker::next.add(0x12233445ULL);
+    hd_model_picker::present(true);
+    tap(XINPUT_GAMEPAD_A);assert(display_settings.hd_models&&hd_model_picker::label()==L"1 / 2");
+    tap(XINPUT_GAMEPAD_DPAD_RIGHT);assert(hd_model_picker::label()==L"2 / 2");
+    read();assert(hd_model_picker::chosen==0xDEADBEEF67421234ULL&&display_settings.hd_models&&display_settings.hd_animations);
+    hd_model_picker::present(false);assert(!hd_model_picker::visible.count);
+    key(VK_LEFT);assert(hd_model_picker::chosen==0xDEADBEEF67421234ULL);
+    key(VK_RETURN);assert(!display_settings.hd_models&&read_int(L"Display",L"HDModels")==0);
+    row=HDAnimations;tap(XINPUT_GAMEPAD_A);assert(!display_settings.hd_animations&&!dirty);
+    read();assert(!display_settings.hd_models&&!display_settings.hd_animations);
+    display_settings.engine_ready=prior_engine;
     static int reports=0;
     report_action=[](){++reports;};
     row=ReportBug;

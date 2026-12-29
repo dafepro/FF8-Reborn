@@ -6,7 +6,7 @@ static bool open=false,dirty=false,failed=false;
 enum class CloseChoice { Save, Discard, KeepEditing };
 static bool confirm_close=false;
 static CloseChoice close_choice=CloseChoice::KeepEditing;
-enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, BattleMenus, GeneralMenus,
+enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, HDModels, HDAnimations, BattleMenus, GeneralMenus,
            LocalReport,QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
 enum class Section { Display, ScreenFilter, MenuSettings, Gameplay };
 static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings,Section::Gameplay};
@@ -77,6 +77,7 @@ static bool editable(const RetroSettings& s,int id) {
     if(id>=QuickRewards)return id<RowCount&&gameplay_available()&&!missing_gameplay_hook[id]&&
         (id!=TargetCard||card_recipes::valid(display_settings.card_target));
     // Only a wide picture has room to spread the menus over.
+    if(id==HDAnimations)return gameplay_available();
     if(id==BattleMenus||id==GeneralMenus)return display_settings.wide;
     if(id>=TVScreen&&id<=PhosphorSharpness)return s.tv_active();
     if(id==TVSimulation||(id>=Lines&&id<=MotionBlur)){
@@ -98,7 +99,7 @@ static int preset(const RetroSettings& s) {
     }
     return s.mode==1?profile_count:profile_count+1;
 }
-static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,LocalReport,ReportBug,ModUpdate,InstalledVersion};
+static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,HDModels,HDAnimations,LocalReport,ReportBug,ModUpdate,InstalledVersion};
 static constexpr Row filter_order[]={Profile,Lines,Pixels,Edges,Dither,MotionBlur,Scan,Mask,Glow,TVSimulation,TVScreen,PhosphorStrength,PhosphorSharpness,Restore,SaveCustom};
 static constexpr Row menu_order[]={MenuSize,MenuShortcut,PreviousFilterShortcut,NextFilterShortcut};
 static constexpr Row gameplay_order[]={QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp};
@@ -306,8 +307,10 @@ static bool save_file(const wchar_t* path,const RetroSettings& value,int selecte
         if(ok)ok=number(temp,display_row>=Draw100?L"Battle":L"TripleTriad",keys[display_row-QuickRewards],display_value);
     }else if(display_row>=MenuShortcut&&display_row<=NextFilterShortcut){
         if(ok)ok=number(temp,L"Menu",shortcuts[display_row-MenuShortcut].key,display_value);
-    }else if(display_row==Textures||display_row==Backgrounds){
-        if(ok)ok=number(temp,L"Display",display_row==Textures?L"HDTextures":L"HDBackgrounds",display_value);
+    }else if(display_row>=Textures&&display_row<=HDAnimations){
+        static constexpr const wchar_t* keys[]={L"HDTextures",L"HDBackgrounds",L"HDModels",L"HDAnimations"};
+        if(ok)ok=number(temp,L"Display",keys[display_row-Textures],display_value);
+        if(ok&&display_row==HDModels)ok=hd_model_picker::save(temp);
     }else if(display_row==BattleMenus||display_row==GeneralMenus){
         if(ok)ok=number(temp,L"Display",display_row==BattleMenus?L"WideBattleMenus":L"WideMenus",display_value);
     }else if(display_row>=0){
@@ -463,6 +466,21 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
         // The backgrounds of the fields, on their own switch: they come with the same download.
         const int value=!display_settings.hd_backgrounds;
         if(persist(path,s,active_profile,-1,Backgrounds,value)){display_settings.hd_backgrounds=value!=0;hd_refresh.store(true);}
+        return;
+    }
+    if(row==HDAnimations){
+        const bool on=!display_settings.hd_animations;
+        if(persist(path,s,active_profile,-1,row,on))display_settings.hd_animations=on;
+        return;
+    }
+    if(row==HDModels){
+        using namespace hd_model_picker;
+        const bool on=!(activate&&display_settings.hd_models);
+        const uint64_t prior=chosen;
+        if(on&&(!activate||!chosen))chosen=cycle(key==VK_LEFT?-1:1);
+        if(!chosen){chosen=prior;return;}
+        if(persist(path,s,active_profile,-1,row,on)){display_settings.hd_models=on;++revision;}
+        else chosen=prior;
         return;
     }
     if(row==BattleMenus||row==GeneralMenus){

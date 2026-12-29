@@ -322,6 +322,7 @@ static void blend_keyframes(uint32_t table,PosePatches& patches){
         }else ++blend_skips;
     }
 }
+#include "hd_locomotion.h"
 static constexpr Edition world_models={0x25030d8,0x2a071a8};
 static void __cdecl pose(void* cpu){
     static PosePatches patches;
@@ -329,6 +330,8 @@ static void __cdecl pose(void* cpu){
     // The native builder discards the low four bits. Apply the fraction
     // directly to the temporary keyframe and leave the game's cursor alone.
     if(active()&&stage>=3)blend_keyframes(models,patches);
+    if(display_settings.hd_animations)hd_locomotion::prepare(patches);
+    else hd_locomotion::reset();
     pose_original(cpu);
     patches.restore();
 }
@@ -481,7 +484,7 @@ static void enter(Loop which,unsigned divisor){
 static bool resume_field_clock=true;
 static void observe_field_tick(int mode,uint32_t frames){
     field=stage>=1&&mode==1&&frames!=swap_frames;swap_frames=frames;
-    if(!field)resume_field_clock=true;
+    if(!field){resume_field_clock=true;hd_locomotion::reset();}
 }
 static void __cdecl limiter(void* cpu){
     if(!active()||stage<3){resume_field_clock=true;limiter_original(cpu);deadline=0;return;}
@@ -854,6 +857,7 @@ static void apply(){
     if(full!=(stage>=3)){
         deadline=last_tick=paced_at=0;
         if(loop==world_loop)phase=sub=0;
+        hd_locomotion::reset();
         field_dialogue::clear();
         std::fill_n(script_after,32,ScriptPose{});
     }
