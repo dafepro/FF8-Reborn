@@ -1,6 +1,12 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.2** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.3** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## World map in v1.7.8-qt.3
+
+Terrain keeps the widescreen camera even when the renderer cannot read a batch of vertices from the CPU. The log counts these batches under `projection-only batches`. HD pages now follow the current texture's wrapping and filtering settings when reused. The renderer also isolates its own pixel transfers from the game's buffer and row settings and refreshes its record of the drawing target when a texture disappears.
+
+The `world update` entries in `FF8_geometry.log` compare elapsed time with approximate CPU time on the game thread. They also show how much time the thread spent in tracked drawing, full uploads and other texture calls during an update. A gap between elapsed and CPU time can reflect waiting or time spent running other threads. The CPU estimate is meaningful over many samples. These figures overlap with the `world timing` totals below.
 
 ## Transitions in v1.7.8-qt.2
 
@@ -16,7 +22,7 @@ Reborn 1.7.8 keeps random encounters on the original game clock. Quick Triad ret
 * **World travel** checks projected terrain in pairs and reuses memory region information within each frame. The 60 FPS option can still switch to 30 when frames consistently run long and recover automatically. The game handles its own 3× speed.
 * **Battles** check the first 30 frames synchronously. Once the scene is stable, the renderer starts its periodic comparison up to three frames early. If the driver cannot finish in time, the renderer checks the current frame synchronously.
 
-For a slowdown on the world map, use the local bug report while travelling or check the `world timing` entries in `FF8_geometry.log`. Each mode has its own figures. At 60 FPS the budget is 16.67 ms. The p95 figure gives an upper bound on the time spent before the limiter in 95% of sampled ticks. The log counts gaps of 100 ms or more separately. Update, drawing and upload times can overlap. Sparse passes are draws that add a few HD tiles to a page. All timings measure elapsed time on the game thread, including any driver waits.
+For a slowdown on the world map, use the local bug report while travelling or check the `world timing` entries in `FF8_geometry.log`. Each mode has its own figures. At 60 FPS the budget is 16.67 ms. The p95 figure gives an upper bound on the time spent before the limiter in 95% of sampled ticks. The log counts gaps of 100 ms or more separately. Update, drawing and upload times can overlap. Sparse passes are draws that add a few HD tiles to a page. The `world timing` figures measure elapsed time on the game thread, including any driver waits.
 
 ## Field animation speed in qt.10
 
