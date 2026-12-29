@@ -75,6 +75,48 @@ static void check_fade(const EngineLayout& edition){
     display_settings.hd_backgrounds=false;bg::frame(from);dimensions(1);
     assert(!bg::page(bound));
     display_settings.hd_backgrounds=true;bg::frame(from);dimensions(4);
+    // The end of a field movie can submit genuine field draws between
+    // decoder plates. A single copy or two draws should not resize twice.
+    Frame scene;scene.mode=1;scene.w=960;scene.h=540;scene.started=true;
+    auto& target=scene.targets[7];target.w=640;target.h=480;
+    auto& op=scene.ops.emplace_back();op.target=7;op.mode=GL_TRIANGLES;
+    op.state.texture[0].id=2;op.state.scissor_on=true;op.state.projection[0]=2.f/640;
+    op.state.viewport[2]=640;op.state.viewport[3]=480;
+    op.state.scissor[1]=16;op.state.scissor[2]=640;op.state.scissor[3]=448;
+    for(int i:{0,1,3,0,3,2}){
+        auto& v=op.vertices.emplace_back();v.p[0]=i&1?640:0;v.p[1]=i&2?464:16;
+        v.p[2]=v.p[3]=1;
+    }
+    auto& out=scene.ops.emplace_back();out.mode=GL_TRIANGLES;out.vertices.resize(6);
+    out.state.viewport[0]=120;out.state.viewport[2]=720;out.state.viewport[3]=540;
+    Frame plate=scene;scene.ops.front().state.depth=true;
+    Frame gap=scene;gap.ops.erase(gap.ops.begin());
+    field::MovieExit handoff;Frame prior;
+    auto swap=[&](Frame next,bool held){
+        next.field_movie=WideView::movie_canvas(next);
+        resolve_menu_layout(next,prior);handoff.resolve(next);
+        assert(next.field_movie==held);
+        const WideView fit(next,true);
+        if(held)assert(!fit.outer_width);
+        else if(next.mode==1&&next.ops.size()==2)assert(fit.outer_width>0);
+        bg::frame(field::displayed(next,from,bg::field_now));
+        dimensions(held?1:4);
+        assert(bg::active!=held&&bg::field_now==from);
+        prior=std::move(next);
+    };
+    swap(plate,true);swap(gap,true);swap(scene,true);swap(scene,true);swap(plate,true);
+    swap(scene,true);swap(scene,true);swap(scene,false);swap(scene,false);
+    assert(bg::page(bound)==tile);
+    swap(plate,true);
+    for(int i=0;i<6;++i)swap(gap,true);
+    swap(gap,false);
+    plate.field_movie=true;
+    for(int mode:{2,3,6,8}){
+        Frame change=scene;change.mode=mode;handoff.resolve(plate);handoff.resolve(change);
+        assert(!change.field_movie&&!handoff.remaining);
+    }
+    Frame resized=scene;resized.w+=2;handoff.resolve(plate);handoff.resolve(resized);
+    assert(!resized.field_movie&&!handoff.remaining);
     put(field::fade,0,1);
     bg::frame(field::displayed(f,to,bg::field_now));
     assert(bg::field_now==to&&!bg::field&&bg::known.empty()&&bg::sharps.empty());

@@ -3222,6 +3222,28 @@ namespace field_background {
 static constexpr Edition previous_id={0x1ce4880,0x21ea818};
 static constexpr Edition phase={0x1ce4a64,0x21ea9fc};
 static constexpr Edition fade={0x1cdc74c,0x21e26e4};
+// A field movie may interleave its last decoder plates with a couple of
+// ordinary scene draws and copy-only swaps. Keep presenting the live pixels
+// in the movie's fit through those gaps. Resizing the HD canvas back and
+// forth would discard its contents. Never hold a frame or delay the script.
+struct MovieExit {
+    int w=0,h=0,remaining=0,scenes=0;
+    void resolve(Frame& f){
+        if(f.field_movie){w=f.w;h=f.h;remaining=6;scenes=0;return;}
+        if(!remaining)return;
+        if(f.w!=w||f.h!=h||(f.mode!=1&&f.mode!=0&&f.mode!=-1)||
+           f.opening!=Frame::Opening::none||f.layout()==6){
+            *this={};return;
+        }
+        const bool scene=f.mode==1&&f.valid&&gameplay_canvas(f,1);
+        scenes=scene?scenes+1:0;
+        if(scenes>=3){*this={};return;}
+        --remaining;
+        f.field_movie=true;
+        f.menu_edge=0;f.layout_override=-1;
+    }
+};
+static MovieExit movie_exit;
 static int displayed(const Frame& f,int live,int resident){
     if(f.field_movie||f.opening!=Frame::Opening::none)return -1;
     const bool travel=f.layout()==1&&f.travel!=Frame::Travel::none;
@@ -4445,6 +4467,44 @@ static bool present_native_layout(const Frame& f,const WideView& v,GLuint target
     }
     return true;
 }
+// The callback can leave the wipe several swaps before the first complete
+// battle projection. Parity alone cannot identify these centered copies.
+struct BattleEntry {
+    bool active=false;
+    unsigned remaining=0;
+    bool track(const Frame& f,bool wide){
+        if(!wide||f.h<=0||f.w<=std::lround(f.h*4./3.)+2){*this={};return false;}
+        if(f.mode==encounter_transition){
+            active=true;remaining=60;return false;
+        }
+        if(!active)return false;
+        if(!remaining||(f.mode!=3&&f.mode!=0&&f.mode!=-1)||f.field_movie||
+           f.opening!=Frame::Opening::none||f.layout()==6||f.travel==Frame::Travel::scene){
+            *this={};return false;
+        }
+        --remaining;return true;
+    }
+    void finish(bool wide_battle){if(wide_battle)*this={};}
+};
+static BattleEntry battle_entry;
+static void fill_encounter(int w,int h,int lines){
+    const int native_width=int(std::lround(h*4./3.)),x=(w-native_width)/2;
+    blit(encounter_native.fbo,0,2*x+native_width,h,w,h,GL_COLOR_BUFFER_BIT,x,encounter_inset(w,h,lines,h));
+}
+static bool present_battle_entry(const Frame& f){
+    if(f.h<=0||f.w<=std::lround(f.h*4./3.)+2)return false;
+    // Already composed across the drawable, or a custom output rectangle.
+    // Empty or incomplete captures can still have the native loading image.
+    if(f.valid)for(auto it=f.ops.rbegin();it!=f.ops.rend();++it){
+        if(it->target||it->clear)continue;
+        if(!centered_menu_composite(*it,f.w,f.h))return false;
+        break;
+    }
+    resize(encounter_native,f.w,f.h,false);
+    blit(0,encounter_native.fbo,f.w,f.h,f.w,f.h,GL_COLOR_BUFFER_BIT);
+    fill_encounter(f.w,f.h,f.mode==3?432:480);
+    return true;
+}
 static bool present_encounter(int w,int h,int lines){
     const int native_width=int(std::lround(h*4./3.));
     if(w<=native_width+2||h<1){encounter_feedback=0;return false;}
@@ -4503,8 +4563,7 @@ static bool present_encounter(int w,int h,int lines){
     encounter_feedback=0;
     // Only the native composite is available. Fill the window proportionally
     // from its centre instead of introducing side bars for a single frame.
-    const int x=(w-native_width)/2;
-    blit(native.fbo,0,2*x+native_width,h,w,h,GL_COLOR_BUFFER_BIT,x,encounter_inset(w,h,lines,h));
+    fill_encounter(w,h,lines);
     return true;
 }
 #include "incident_state.h"
@@ -4546,7 +4605,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     if(accessibility_test)test_input_poll();
     double t=now(),dt=last_swap?t-last_swap:0;last_swap=t;sources++;
     bool native_endpoint=false,published=false,native_scaled=false;
-    bool measure_world=false;
+    bool measure_world=false,entering_battle=false;
     try {
         int mode=game_mode();
 #ifdef GEO_NATIVE_CAPTURE
@@ -4685,6 +4744,7 @@ static BOOL WINAPI swap_hook(HDC handle){
         if(wide_picture()&&!(direct_complete&&mode==2))resolve_menu_layout(current,previous);
         else {current.layout_override=-1;current.menu_edge=0;
               current.opening=current.field_movie?Frame::Opening::none:opening_screen(current);}
+        field_background::movie_exit.resolve(current);
         WideView transition(current,wide_picture());
         // Title and memory-card pages are complete 2D compositions, even
         // when the game reports the same mode as a moving field scene.
@@ -4710,6 +4770,9 @@ static BOOL WINAPI swap_hook(HDC handle){
         if(direct_complete&&(mode==2||mode==encounter_transition)){
             current.layout_override=2;current.travel=Frame::Travel::scene;native_endpoint=true;
         }
+        entering_battle=battle_entry.track(current,enabled&&wide_picture());
+        // A successful replay of a 4:3 copy would still have side bars.
+        if(entering_battle&&(!transition.battle||!transition.outer_width))candidate=false;
         current.raster_rows=240;
         if(wide_picture()&&!transition.full_map){
             if(current.travel!=Frame::Travel::none)current.raster_rows=224;
@@ -4784,6 +4847,7 @@ static BOOL WINAPI swap_hook(HDC handle){
                 const double replayed=now();
 #endif
                 replay(0,true);native_endpoint=true;
+                if(entering_battle)battle_entry.finish(transition.battle&&transition.outer_width);
 #ifdef GEO_NATIVE_CAPTURE
                 if(mode==3)battle_cost.replay+=now()-replayed;
 #endif
@@ -4805,7 +4869,12 @@ static BOOL WINAPI swap_hook(HDC handle){
         deck_world.view.reset();
         char line[220];snprintf(line,sizeof(line),"replay fallback: %s\n",e.what());log(line);
     }
-    if(published&&enabled&&wide_picture()&&!native_endpoint&&
+    // Widen the actual loading picture before timed_swap caches any idle repeats.
+    // Restore its untouched pixels after the swap just like a wipe frame.
+    if(published&&entering_battle&&!native_endpoint){
+        try{native_scaled=present_battle_entry(current);}
+        catch(const std::exception& e){log(e.what());log("\n");}
+    }else if(published&&enabled&&wide_picture()&&!native_endpoint&&
        (current.layout()==6||current.menu_edge||current.layout()==1||current.travel!=Frame::Travel::none)){
         try{
             native_scaled=present_native_layout(current,WideView(current,true));
@@ -4949,6 +5018,8 @@ static void forget_deleted_context(){
     atlas_detail_texture=0;atlas_allocation_attempted=false;native_atlas_view=unread_atlas_view;deck_world={};world_state::state={};world_state::tracking=false;
     retro_display::forget();
     encounter_background={};encounter_feedback=0;
+    battle_entry={};idle_copy={};idle_dc=nullptr;idle_valid=idle_frame=false;
+    field_background::movie_exit={};
     deck_native_layout_wait=false;world_capture_time=0;world_frame_stats={};
     world_original_frames=0;world_original_intervals=0;
     world_readback={};
