@@ -16,6 +16,7 @@ import zipfile
 ENGINE = "b0097e4edd96fa2c32745b04328939eb8d182c2e89121d51405bc486b13f9108"
 AUDIO = "20179b6187e278f07b7373465d49d167a7e298f4bca40c1b28d70d8d984191d9"
 RELEASES = {
+    "af1711002bb1bd6a749e2cd1a402dd47423b31f3262c79217010f0ee96c8a3bc",  # Quick Triad v1.7.9-qt.1
     "43a23c5de9ce197663ffbf5d90d3da981d98b9cc911bc082409a7eca618734de",  # Quick Triad v1.7.8-qt.9
     "aaf32def01fa79ba89808cad9bb4cbe86d8b9fdb62d0b492193560a7d9b82c0f",  # Quick Triad v1.7.8-qt.8
     "c47276255dd5a17ff015fc92e6d7227ca42532d2f0c39f167f7488afcdef3c47",  # Quick Triad v1.7.8-qt.7

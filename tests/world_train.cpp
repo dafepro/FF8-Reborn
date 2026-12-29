@@ -87,8 +87,42 @@ static void work(int frames,double ms){
     if(!p.released)p.released=1.;
     for(int n=0;n<frames;++n){
         const double time=ms*.001;
-        p.sample(p.released+time,p.released+std::max(time,p.reduced?1./30.:1./60.));
+        p.sample(p.released+time,p.released+std::max(time,p.reduced?1./30.:1./60.),!rate::train_ride);
     }
+}
+static void probe_recovery(){
+    auto& p=rate::world_pacing;
+    rate::loop=rate::world_loop;
+    rate::phase=rate::sub=0;
+    p={};
+    begin(0,2);
+    work(24,25);begin(0,0);
+    // No trial while full updates alone occupy most of the tick.
+    work(36*10,27);begin(0,0);
+    work(36*10,44);begin(0,0);
+    // Alternating cheap and expensive frames like Balamb with HD textures.
+    // A pause interrupts the evidence, so require three fresh windows.
+    auto mixed=[](){for(int i=0;i<18;++i){work(1,14);work(1,27);}};
+    mixed();mixed();begin(0,0);
+    work(1,150);
+    mixed();mixed();begin(0,0);
+    mixed();begin(0,2);
+    // Even when 30 looks healthy, repeatedly failing to sustain 60
+    // should space trials farther apart. Never switch mid-pair.
+    for(int delay:{2,4,8,8}){
+        work(11,25);begin(0,2);
+        work(1,25);assert(p.pending);
+        rate::sub=1;begin(0,2);
+        rate::sub=0;begin(0,0);
+        work(36*delay-1,14);begin(0,0);
+        work(1,14);begin(0,2);
+    }
+    // After stable recovery, a later slowdown gets the ordinary response.
+    work(24*5,15);begin(0,2);
+    work(12,25);begin(0,2);
+    work(12,25);begin(0,0);
+    work(36,14);begin(0,2);
+    p={};
 }
 static void pacing(){
     auto& p=rate::world_pacing;
@@ -264,6 +298,7 @@ static void timber_ride(BYTE route,int length){
     call(rate::world_update);
     assert(roaming==before_tick+1&&cell<int32_t>(followed)==endpoint+step*2);
     assert(drawn==view&&view==endpoint+step&&!rail::ready);
+    work(36*8,20);begin(20,0); // no speculative recovery while riding
     work(36,12);begin(20,2);
     assert(rail::enabled&&!rail::ready&&!rate::world_pacing.reduced);
     ride_tick();assert(view==endpoint+step*2&&drawn==view);
@@ -310,6 +345,7 @@ static void check_edition(){
         assert(call(draw)==1&&encounters==2);
     }
     pacing();
+    probe_recovery();
     for(uint32_t id=0;id<16;++id)begin(id,2);
     begin(23,2);begin(0x10010,2); // full-width selector
     for(uint32_t id:{32,33,40,48,49,50,64,66})begin(id,2);

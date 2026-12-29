@@ -86,11 +86,130 @@ static void check_attachment(){
     pBindFramebuffer(GL_FRAMEBUFFER,0);pDeleteFramebuffers(1,&fbo);
     glDeleteTextures(1,&ids[1]);assert(glGetError()==GL_NO_ERROR);
 }
+
+// The game streams a page and a filter target through four texture units.
+// Check the driver's state independently of the renderer's tracking.
+static void check_world_deletes(){
+    binding_tracking=own_texture_state=parameter_cache_enabled=glew_state::installed=true;
+    hd_pack_installed=true;td::hd_state=0; // retain uploads without a pack on disk
+    world_textures={};world_textures.active=true;
+    auto bind=[](int unit,GLuint id){
+        pActiveTexture(GL_TEXTURE0+unit);bind_texture_hook(GL_TEXTURE_2D,id);
+    };
+    for(int unit=0;unit<4;++unit)bind(unit,0);
+    auto check=[](int unit,GLuint id){
+        pActiveTexture(GL_TEXTURE0+unit);
+        GLint actual=-1;glGetIntegerv(GL_TEXTURE_BINDING_2D,&actual);
+        assert(actual==GLint(id)&&active_binding()==actual);
+    };
+    std::vector<BYTE> page(256*256*4,87);
+    auto make=[&](int side){
+        GLuint id=0;gen_textures_hook(1,&id);assert(id);
+        bind(0,id);
+        tex_image_hook(GL_TEXTURE_2D,0,GL_RGBA8,side,side,0,GL_BGRA,GL_UNSIGNED_BYTE,
+                       side==256?page.data():nullptr);
+        return id;
+    };
+    const GLuint other=make(16),target=make(512),source=make(256);
+    bound_texture_parameters(source);
+    assert(parameter_cache.count(source)&&td::hd_last.count(source));
+    bind(1,target);bind(3,source);bind(2,other);
+    GLuint sparse[256]{};
+    delete_textures_hook(256,sparse);
+    assert(!world_textures.pending(0)&&texture_exists(source)&&texture_exists(target));
+    sparse[37]=source;sparse[255]=target;
+    delete_textures_hook(256,sparse);
+    GLint active=0;glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+    assert(active==GL_TEXTURE2);
+    check(0,0);check(1,0);check(2,other);check(3,0);
+    assert(!parameter_cache.count(source)&&!td::hd_last.count(source));
+    for(GLuint id:{source,target}){
+        assert(world_textures.pending(id)&&glIsTexture(id));
+        assert(!texture_exists(id)&&!engine_is_texture(id));
+    }
+
+    // A missing context must leave the pending names intact for the owner.
+    HDC old_dc=wglGetCurrentDC();
+    HGLRC old_context=wglGetCurrentContext();
+    assert(wglMakeCurrent(nullptr,nullptr));
+    world_textures.flush();
+    assert(world_textures.pending(source)&&world_textures.pending(target));
+    assert(wglMakeCurrent(old_dc,old_context));
+
+    // Rebinding an explicitly chosen name must create a fresh texture.
+    // The old queued delete must never destroy the replacement.
+    bind(0,source);
+    GLint width=-1;glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&width);
+    assert(width==0&&!world_textures.pending(source));
+    const BYTE marker[4]={19,73,118,255};
+    tex_image_hook(GL_TEXTURE_2D,0,GL_RGBA8,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,marker);
+    world_textures.flush();check(0,source);
+    assert(texture_exists(source)&&!glIsTexture(target));
+    BYTE pixel[4]{};glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+    assert(!memcmp(marker,pixel,sizeof(pixel)));
+    delete_textures_hook(1,&source);delete_textures_hook(1,&other);
+    assert(!glIsTexture(source)&&!glIsTexture(other)); // non-world sizes
+
+    // A new base image can repurpose a page while the menu is open.
+    const GLuint repurposed=make(256);
+    world_textures.active=false;
+    tex_image_hook(GL_TEXTURE_2D,0,GL_RGBA8,16,16,0,GL_BGRA,GL_UNSIGNED_BYTE,nullptr);
+    world_textures.active=true;
+    delete_textures_hook(1,&repurposed);
+    assert(!world_textures.pending(repurposed)&&!glIsTexture(repurposed));
+    const GLuint copied=make(512);
+    copy_tex_hook(GL_TEXTURE_2D,0,GL_RGBA8,0,0,16,16,0);
+    delete_textures_hook(1,&copied);
+    assert(!world_textures.pending(copied)&&!glIsTexture(copied));
+
+    const GLuint repeated=make(256);
+    const GLuint twice[2]={repeated,repeated};
+    delete_textures_hook(2,twice);delete_textures_hook(1,&repeated);
+    assert(!texture_exists(repeated));
+    world_textures.flush();assert(!glIsTexture(repeated));
+
+    // Deletion has to detach the active target before any later swap.
+    GLuint fbo=0;pGenFramebuffers(1,&fbo);pBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    const GLuint attached=make(512);
+    pFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,attached,0);
+    assert(color_attachment(fbo)==GLint(attached));
+    delete_textures_hook(1,&attached);
+    assert(!world_textures.pending(attached)&&!glIsTexture(attached));
+    assert(color_attachment(fbo)==0);
+
+    // A delete while this FBO is dormant leaves its attachment intact.
+    // Rebinding it for drawing before the flush must not change that rule.
+    const GLuint dormant=make(512);
+    pFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,dormant,0);
+    assert(pCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+    pBindFramebuffer(GL_FRAMEBUFFER,0);
+    delete_textures_hook(1,&dormant);assert(world_textures.pending(dormant));
+    pBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
+    world_textures.flush();
+    GLint draw=-1,read=-1;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
+    assert(draw==GLint(fbo)&&read==0&&!glIsTexture(dormant));
+    assert(pCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+    const GLuint split=make(256);
+    delete_textures_hook(1,&split);assert(!glIsTexture(split));
+    pBindFramebuffer(GL_FRAMEBUFFER,0);pDeleteFramebuffers(1,&fbo);
+
+    // Cross the 128-name limit in one frame, then drain the batch.
+    GLuint retired[129]{};
+    for(auto& id:retired){
+        id=make(256);delete_textures_hook(1,&id);
+        assert(!texture_exists(id));
+    }
+    world_textures.flush();
+    for(GLuint id:retired)assert(!world_textures.pending(id)&&!glIsTexture(id));
+    assert(glGetError()==GL_NO_ERROR);
+}
 int main(){
     HWND window=CreateWindowA("STATIC","World texture reuse",WS_POPUP,0,0,64,64,nullptr,nullptr,GetModuleHandleA(nullptr),nullptr);
     HDC dc=GetDC(window);
     PIXELFORMATDESCRIPTOR fmt{sizeof(fmt),1,PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER,PFD_TYPE_RGBA,32};
     assert(SetPixelFormat(dc,ChoosePixelFormat(dc,&fmt),&fmt)&&wglMakeCurrent(dc,wglCreateContext(dc))&&initialize_gl());
-    check_edges();check_attachment();
-    puts("World texture sampling, dirty mipmaps, GL pixels and attachment lifetime passed.");
+    check_edges();check_attachment();check_world_deletes();
+    puts("World texture sampling, dirty mipmaps, GL pixels, attachments and batched deletion passed.");
 }

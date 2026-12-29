@@ -7,7 +7,7 @@
 >
 > Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> **v1.7.9-qt.1** integrates Reborn 1.7.9 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
+> **v1.7.9-qt.2** integrates Reborn 1.7.9 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
 
 **[Install Quick Triad on Windows or Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 
@@ -88,8 +88,9 @@ These previews use the current mod renderer over a captured game scene. See the 
 
 **Known limits.** On the test PC, the storm of Quezacotl (2 to 4 seconds) and the arrival of Doomtrain (about 6 seconds) draw more than a thousand pieces per frame and are shown at 30 frames per second, then return to 60. Some summon and spell effects were made for the 4:3 picture. In widescreen, Siren's wave and light shafts or Shiva's field of ice end where the 4:3 picture ended, as in earlier versions. Triple Triad keeps its 4:3 board between side bars.
 
-## Quick Triad v1.7.9-qt.1
+## Quick Triad v1.7.9-qt.2
 
+- World map rendering groups the cleanup of temporary terrain textures. When 60 FPS is selected, the game can retry 60 after a slowdown even if the full 30 FPS updates are still expensive. [How recovery works](docs/QUICK-TRIAD.md#world-map-performance-in-v179-qt2).
 - **Smooth Field Animations** keeps the old HD animations preference and analog steering. The GF learning indicator stays aligned with its list in widescreen.
 - Draw to 100 and GF AP stay in **Gameplay**. Each option keeps your Quick Triad preference. Unset options can inherit Reborn settings.
 - The fork retains its performance improvements and the fixes for reloading and NPC contact. [Four-disc save tests](docs/FIELD-SAVE-TESTS.md).

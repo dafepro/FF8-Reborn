@@ -3,10 +3,10 @@
 // so merging a new tag cannot silently bump the Quick Triad release.
 namespace update_version {
 #ifdef GEO_STEAM_DECK
-constexpr char channel[]="deck", tag[]="v1.7.9-qt.1";
-constexpr unsigned build=1070901;
+constexpr char channel[]="deck", tag[]="v1.7.9-qt.2";
+constexpr unsigned build=1070902;
 #else
-constexpr char channel[]="windows", tag[]="v1.7.9-qt.1";
-constexpr unsigned build=1070901;
+constexpr char channel[]="windows", tag[]="v1.7.9-qt.2";
+constexpr unsigned build=1070902;
 #endif
 }

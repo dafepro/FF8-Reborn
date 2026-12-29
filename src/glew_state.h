@@ -36,6 +36,8 @@ static void (*buffer_changed)(GLenum)=nullptr;
 // A uniform of the current program was set: its location and new value, or null when only the change is known.
 static void (*uniform_changed)(GLint,const GLfloat*,const GLint*,unsigned)=nullptr;
 static void (*attachment_changed)()=nullptr;
+static void (*before_bind)(GLuint)=nullptr;
+static void (*before_attach)(GLenum,GLuint)=nullptr;
 static void (*texture_names_changed)(GLsizei,const GLuint*)=nullptr;
 // Stencil state set through GLEW entries, and textures bound through the
 // EXT_texture_object entry: the observers only forget what they knew.
@@ -54,7 +56,7 @@ static void APIENTRY stencil_op_separate_ati(GLenum face,GLenum a,GLenum b,GLenu
 static void APIENTRY stencil_mask_separate(GLenum face,GLuint mask){original_stencil_mask(face,mask);stencil_forget();}
 static void APIENTRY stencil_func_separate_ati(GLenum front,GLenum back,GLint ref,GLuint mask){original_stencil_func_ati(front,back,ref,mask);stencil_forget();}
 static void APIENTRY active_stencil_face(GLenum face){original_stencil_face(face);stencil_forget();}
-static void APIENTRY bind_texture_ext(GLenum target,GLuint id){original_bind_texture_ext(target,id);if(texture_binding_changed)texture_binding_changed();}
+static void APIENTRY bind_texture_ext(GLenum target,GLuint id){if(before_bind)before_bind(id);original_bind_texture_ext(target,id);if(texture_binding_changed)texture_binding_changed();}
 // EXT_texture_object entries, observed when GLEW holds them.
 static PFNGLGENTEXTURESEXTPROC original_gen_ext;
 static PFNGLDELETETEXTURESEXTPROC original_delete_ext;
@@ -124,7 +126,7 @@ static void told(GLint at,const GLfloat* f,const GLint* i,unsigned n){if(uniform
 UNIFORM_ENTRIES(UNIFORM_OBSERVER)
 #undef UNIFORM_OBSERVER
 static PFNGLFRAMEBUFFERTEXTURE2DPROC original_attach[2];
-template<int A> static void APIENTRY attach(GLenum a,GLenum b,GLenum c,GLuint d,GLint e){original_attach[A](a,b,c,d,e);if(attachment_changed)attachment_changed();}
+template<int A> static void APIENTRY attach(GLenum a,GLenum b,GLenum c,GLuint d,GLint e){if(before_attach)before_attach(b,d);original_attach[A](a,b,c,d,e);if(attachment_changed)attachment_changed();}
 static PFNGLFRAMEBUFFERRENDERBUFFERPROC original_attach_buffer[2];
 template<int A> static void APIENTRY attach_buffer(GLenum a,GLenum b,GLenum c,GLuint d){original_attach_buffer[A](a,b,c,d);if(attachment_changed)attachment_changed();}
 

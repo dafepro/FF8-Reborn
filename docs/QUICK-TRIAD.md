@@ -1,6 +1,14 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.9-qt.1** combines Reborn 1.7.9 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **Smooth Field Animations** option under **Display** requires 60 FPS at normal speed.
+Quick Triad **v1.7.9-qt.2** combines Reborn 1.7.9 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **Smooth Field Animations** option under **Display** requires 60 FPS at normal speed.
+
+## World map performance in v1.7.9-qt.2
+
+Select **60 FPS** and keep **HD textures** enabled. The game now collects temporary world texture names and frees them together after the frame limiter wait. Texture bindings and cache entries are cleared immediately. A texture still attached to the active framebuffer, an unknown texture or a change in graphics context takes the conservative path. The log records how many textures were released in each reporting interval and the average time per batch.
+
+When the game repeatedly misses the frame budget, the map temporarily runs full updates at 30 FPS to preserve movement speed. Once the workload eases, it returns to 60. If the cost of a full update makes recovery ambiguous, the game tries a short run at 60 and spaces out unsuccessful attempts. The trial starts only on a complete game step. Train rides still use the stricter recovery rule. This feature leaves fixed lower rates and 3× speed alone.
+
+The game can still slow down if a full update takes longer than 33 ms. Loading a new area can also cause a brief drop.
 
 ## Reborn 1.7.9 and Quick Triad
 

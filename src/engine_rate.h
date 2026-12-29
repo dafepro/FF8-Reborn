@@ -680,6 +680,7 @@ static void tilt_rate(bool halved){
 }
 static void __cdecl world_update(void* cpu){
     WorldFrameCost::Update timed(world_cost);
+    WorldTextures::Update textures;
     const int effective=world_stage_now();
     tilt_rate(effective>=2);
     if(effective<2){
@@ -716,16 +717,20 @@ static void __cdecl world_limiter(void* cpu){
     const int effective=world_stage_now();
     enter(world_loop,effective?2:1);++world_ticks;
     const double arrived=now();
+    // Release the previous frame after its limiter wait. The next world
+    // sample includes this cost because it starts at the limiter exit.
     if(!effective&&!world_pacing.reduced){
         world_limiter_original(cpu);
         world_cost.finish(lent?WorldFrameCost::boost:WorldFrameCost::native,arrived,now());
+        world_textures.flush();
         deadline=last_tick=paced_at=0;
         phase=sub=0;
         return;
     }
     pace(cpu,world_pacing.reduced?30.:60.);
     world_cost.finish(world_pacing.reduced?WorldFrameCost::recovery:WorldFrameCost::full,arrived,last_tick);
-    if(!fixed&&world_stage==2)world_pacing.sample(arrived,last_tick);
+    if(!fixed&&world_stage==2)world_pacing.sample(arrived,last_tick,!train_ride);
+    world_textures.flush();
 }
 #include "engine_battle.h"
 #include "quick_rewards.h"
@@ -950,7 +955,7 @@ static void load(){
 static void tick(int mode,double time){
     if(!test||!engine)return;
     if(mode!=2){
-        world_cost.leave();
+        world_textures.flush();world_cost.leave();
         world_pacing={};world_frames_held=0;
         if(loop==world_loop){loop=no_loop;phase=sub=0;train::ready=false;}
     }

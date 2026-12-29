@@ -617,8 +617,12 @@ static void parameter_changed(GLenum target,GLenum name,const GLint* i,const GLf
     // Float enums, integer colours and anything else: read it again.
     parameter_cache.erase(found);
 }
+#include "world_textures.h"
 static void (APIENTRY *real_bind_texture)(GLenum,GLuint)=glBindTexture;
-static void APIENTRY bind_texture_hook(GLenum target,GLuint id){real_bind_texture(target,id);bound_texture(target,id);}
+static void APIENTRY bind_texture_hook(GLenum target,GLuint id){
+    world_textures.binding(target,id);
+    real_bind_texture(target,id);bound_texture(target,id);
+}
 static void APIENTRY tex_parameteri_hook(GLenum target,GLenum name,GLint value){
     real_tex_parameteri(target,name,value);parameter_changed(target,name,&value,nullptr);
 }
@@ -646,7 +650,10 @@ static void (APIENTRY *own_tex_parameterfv)(GLenum,GLenum,const GLfloat*)=glTexP
 static void (APIENTRY *own_tex_parameteriv)(GLenum,GLenum,const GLint*)=glTexParameteriv;
 static void (APIENTRY *own_push_attrib)(GLbitfield)=glPushAttrib;
 static void (APIENTRY *own_pop_attrib)()=glPopAttrib;
-static void APIENTRY own_bind_texture_hook(GLenum target,GLuint id){own_bind_texture(target,id);bound_texture(target,id);}
+static void APIENTRY own_bind_texture_hook(GLenum target,GLuint id){
+    world_textures.binding(target,id);
+    own_bind_texture(target,id);bound_texture(target,id);
+}
 static void APIENTRY own_tex_parameteri_hook(GLenum target,GLenum name,GLint value){
     own_tex_parameteri(target,name,value);parameter_changed(target,name,&value,nullptr);
 }
@@ -749,7 +756,14 @@ static bool own_texture_names_observed();
 // A texture whose settings are remembered has not been deleted.
 static GLint color_attachment(GLint fbo);
 static void engine_viewport(GLint* out);static bool engine_scissor_on();
-static bool texture_exists(GLuint id){return (parameters_persist()&&parameter_cache.count(id))||glIsTexture(id);}
+static bool texture_exists(GLuint id){
+    return !world_textures.pending(id)&&((parameters_persist()&&parameter_cache.count(id))||glIsTexture(id));
+}
+static GLboolean (APIENTRY *engine_texture_query)(GLuint)=glIsTexture;
+static GLboolean APIENTRY engine_is_texture(GLuint id){
+    if(world_textures.pending(id)&&wglGetCurrentContext()==context)return GL_FALSE;
+    return engine_texture_query(id);
+}
 static TextureParameters bound_texture_parameters(GLuint id){
     if(!parameter_cache_enabled)return texture_parameters();
     auto found=parameter_cache.find(id);
@@ -1971,7 +1985,7 @@ static void hd_again_pages(){
             pUniform4fv(where,1,copy);quad();++sharpened;
         }else{
             GLint sampling[4]={GL_LINEAR,GL_LINEAR,0x812F,0x812F};
-            if(glIsTexture(pair.source)){
+            if(texture_exists(pair.source)){
                 glBindTexture(GL_TEXTURE_2D,pair.source);
                 glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,&sampling[0]);glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,&sampling[1]);
                 glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,&sampling[2]);glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,&sampling[3]);
@@ -2074,7 +2088,12 @@ static void frame_end(){
 static void APIENTRY tex_image_hook(GLenum target,GLint level,GLint format,GLsizei w,GLsizei h,GLint border,GLenum pixel_format,GLenum type,const void*data){
     WorldFrameCost::Timer timed(world_cost.tick.upload);
     texture_dump::see("image",target,level,0,0,w,h,pixel_format,type,data);texture_dump::uploaded(target,level,w,h,pixel_format,type,data);
-    if(target==GL_TEXTURE_2D&&!level)texture_dump::specified(w,h,data);
+    if(target==GL_TEXTURE_2D&&!level){
+        texture_dump::specified(w,h,data);
+        const GLuint id=GLuint(active_binding());
+        if(world_textures.active)world_textures.image(id,w,h,data);
+        else world_textures.forget(id);
+    }
     invalidate_texture(target);if(target==GL_TEXTURE_2D)forget_target_texture(active_binding());
     real_tex_image(target,level,format,w,h,border,pixel_format,type,data);
 }
@@ -2087,13 +2106,18 @@ static void APIENTRY tex_subimage_hook(GLenum target,GLint level,GLint x,GLint y
 }
 static void APIENTRY copy_tex_hook(GLenum target,GLint level,GLenum format,GLint x,GLint y,GLsizei w,GLsizei h,GLint border){
     WorldFrameCost::Timer timed(world_cost.tick.texture_ops);
-    texture_dump::changed();if(target==GL_TEXTURE_2D&&!level)texture_dump::specified(w,h,nullptr);
+    texture_dump::changed();
+    if(target==GL_TEXTURE_2D&&!level){
+        texture_dump::specified(w,h,nullptr);
+        world_textures.forget(GLuint(active_binding()));
+    }
     invalidate_texture(target);if(target==GL_TEXTURE_2D)forget_target_texture(active_binding());real_copy_tex(target,level,format,x,y,w,h,border);
 }
 // A texture name can return with new parameters after a delete. Forget
 // every name the engine, GLEW or the mod itself creates or deletes.
 static void forget_texture_names(GLsizei count,const GLuint* ids){
     if(ids)for(GLsizei i=0;i<count;i++){
+        world_textures.forget(ids[i]);
         parameter_cache.erase(ids[i]);texture_dump::forget(GLint(ids[i]));forget_target_texture(GLint(ids[i]));
         // Deleting a bound texture binds zero in its place.
         for(auto& b:unit_binding)if(b==GLint(ids[i]))b=-1;
@@ -2103,6 +2127,7 @@ static void (APIENTRY *real_gen_textures)(GLsizei,GLuint*)=glGenTextures;
 static void APIENTRY gen_textures_hook(GLsizei count,GLuint* ids){
     WorldFrameCost::Timer timed(world_cost.tick.texture_ops);
     real_gen_textures(count,ids);forget_texture_names(count,ids);
+    if(world_textures.active&&ids)for(int i=0;i<count;++i)world_textures.generated(ids[i]);
 }
 static void (APIENTRY *own_gen_textures)(GLsizei,GLuint*)=glGenTextures;
 static void (APIENTRY *own_delete_textures)(GLsizei,const GLuint*)=glDeleteTextures;
@@ -2110,13 +2135,65 @@ static void APIENTRY own_gen_textures_hook(GLsizei count,GLuint* ids){
     own_gen_textures(count,ids);forget_texture_names(count,ids);
 }
 static void APIENTRY own_delete_textures_hook(GLsizei count,const GLuint* ids){
+    if(world_textures.count&&ids)for(int i=0;i<count;++i)world_textures.use(ids[i]);
     forget_texture_names(count,ids);own_delete_textures(count,ids);
+}
+WorldTextures::Update::Update():owner(!world_textures.active&&world_cost.released&&deck_renderer&&
+    loaded&&!inside&&parameters_persist()&&engine_pushes_observed&&framebuffers_followed()&&
+    GetCurrentThreadId()==thread&&wglGetCurrentContext()==context){
+    if(owner)world_textures.active=true;
+}
+WorldTextures::Update::~Update(){
+    if(owner)world_textures.active=false;
+}
+bool WorldTextures::defer(GLsizei n,const GLuint* ids){
+    if(!active||n<=0||size_t(n)>retired.size()-count||!parameters_persist()||
+       !engine_attrib_stack.empty()||!own_attrib_stack.empty())return false;
+    for(int i=0;i<n;++i){
+        const auto& s=slot(ids[i]);
+        if(!ids[i]||s.id!=ids[i]||!s.page)return false;
+    }
+    // The only attachment allowed by the page tracker is color 0.
+    // Keep immediate deletion (including implicit detachment) for a live
+    // target and when separate read and draw bindings make it ambiguous.
+    const GLint draw=bound_framebuffer(GL_DRAW_FRAMEBUFFER_BINDING);
+    if(draw!=bound_framebuffer(GL_READ_FRAMEBUFFER_BINDING))return false;
+    const GLuint attached=draw?GLuint(color_attachment(draw)):0;
+    if(attached&&std::find(ids,ids+n,attached)!=ids+n)return false;
+    // Unbinding is visible immediately to the engine. Restore the active
+    // selector even when one page was bound to multiple texture units.
+    const GLint active_unit=tracked_active_texture();
+    for(int j=0;j<4;++j){
+        if(unit_binding[j]<0){pActiveTexture(GL_TEXTURE0+j);active_binding();}
+        if(unit_binding[j]<=0||std::find(ids,ids+n,GLuint(unit_binding[j]))==ids+n)continue;
+        pActiveTexture(GL_TEXTURE0+j);
+        real_bind_texture(GL_TEXTURE_2D,0);unit_binding[j]=0;
+    }
+    if(glew_state::active!=active_unit)pActiveTexture(active_unit);
+    std::copy_n(ids,n,retired.begin()+count);count+=n;
+    return true;
 }
 static void APIENTRY delete_textures_hook(GLsizei count,const GLuint*ids){
     WorldFrameCost::Timer timed(world_cost.tick.texture_ops);
-    if(!inside&&loaded&&wglGetCurrentContext()==context)for(int i=0;i<count;i++)texture_cache.erase(ids[i]);
+    const bool owned=!inside&&loaded&&wglGetCurrentContext()==context;
+    const bool world=owned&&world_textures.active&&ids&&count>0;
+    // Most of a 256-entry game page table is empty. Zero is ignored
+    // by GL and must not invalidate the cached default binding either.
+    GLuint names[256];
+    if(world&&count<=256){
+        int used=0;
+        for(int i=0;i<count;++i)if(ids[i])names[used++]=ids[i];
+        if(!used)return;
+        count=used;ids=names;
+    }
+    if(owned&&ids&&world_textures.count)for(int i=0;i<count;++i)world_textures.use(ids[i]);
+    const bool deferred=world&&world_textures.defer(count,ids);
+    if(owned&&ids)for(int i=0;i<count;i++)texture_cache.erase(ids[i]);
     forget_texture_names(count,ids);
-    real_delete_textures(count,ids);
+    if(!deferred){
+        if(world)world_textures.immediate+=count;
+        real_delete_textures(count,ids);
+    }
 }
 #include "field_raster.h"
 struct State {
@@ -3250,7 +3327,12 @@ static void initialize_capture_observers(){
         glew_state::uniform_changed=uniform_set;
         glew_state::attachment_changed=[]{attachment_cache.known=false;if(bound_read<0||bound_draw<0)target_shapes.clear();else{target_shapes.erase(bound_read);target_shapes.erase(bound_draw);}};
         world_state::binds_followed=[]{return glew_state::installed;};
-        glew_state::texture_names_changed=[](GLsizei count,const GLuint* ids){forget_texture_names(count,ids);};
+        glew_state::texture_names_changed=[](GLsizei count,const GLuint* ids){
+            if(world_textures.count&&ids)for(int i=0;i<count;++i)world_textures.use(ids[i]);
+            forget_texture_names(count,ids);
+        };
+        glew_state::before_bind=[](GLuint id){world_textures.use(id);world_textures.forget(id);};
+        glew_state::before_attach=[](GLenum point,GLuint id){world_textures.attachment(point,id);};
         glew_state::stencil_changed=[]{stencil_cache.known=false;};
         glew_state::texture_binding_changed=[]{forget_bindings();};
         glew_state::install();
@@ -3938,6 +4020,7 @@ static void stats(){static double last=0;static unsigned ps=0;
     battle_parity.report(write_stats);
     world_readback.report(write_stats);
     world_cost.report(write_stats);
+    world_textures.report(stream.get());
 #endif
     {
         static unsigned reported_foreign=0;
@@ -5093,7 +5176,7 @@ static void forget_deleted_context(){
     deck_native_layout_wait=false;world_capture_time=0;world_frame_stats={};
     world_original_frames=0;world_original_intervals=0;
     world_readback={};
-    world_cost={};
+    world_cost={};world_textures={};
     battle_parity={};
     vertex_policy={};
     vertex_stream=0;
@@ -5487,6 +5570,7 @@ static DWORD WINAPI initialize(void* module){
         demand(hook(engine,"OPENGL32.dll","glTexImage2D",(void*)tex_image_hook,(void**)&real_tex_image),"texture image import missing");
         demand(hook(engine,"OPENGL32.dll","glTexSubImage2D",(void*)tex_subimage_hook,(void**)&real_tex_subimage),"texture update import missing");
         demand(hook(engine,"OPENGL32.dll","glCopyTexImage2D",(void*)copy_tex_hook,(void**)&real_copy_tex),"texture copy import missing");
+        hook(engine,"OPENGL32.dll","glIsTexture",(void*)engine_is_texture,(void**)&engine_texture_query);
         demand(hook(engine,"OPENGL32.dll","glDeleteTextures",(void*)delete_textures_hook,(void**)&real_delete_textures),"texture delete import missing");
         {
             // Without both observers the parameter cache must stay off.
