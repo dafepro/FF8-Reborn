@@ -33,6 +33,8 @@ static Op sample(GLint texture){
 int main(){
     constexpr uint64_t key=0xA112233445566778ULL,npc=0x97B5B4;
     std::vector<Vertex> scratch;
+    // Standalone test bypasses initialize_gl(), which sets the render clock.
+    assert(QueryPerformanceFrequency(&frequency));
     current.mode=1;loaded=true;
     tex::hd_pieces[71]={{0,0,256,512,GL_RGBA,{},key,512,512}};
     tex::hd_pieces[72]={{0,0,256,512,GL_RGBA,{},npc,512,512}};
@@ -51,6 +53,8 @@ int main(){
     assert(eligible());
     auto npc_draw=sample(72),resolved=source;
     assert(hd::prepare(npc_draw,MAX_VERTICES,scratch));
+    assert(std::isfinite(hd::budget.elapsed));
+    hd::budget.elapsed=.0001; // test admission independently of OS scheduling
     assert(hd::prepare(resolved,MAX_VERTICES,scratch));
     assert(resolved.vertices.size()==4*n&&resolved.vertices[0].c[0]==1);
     assert(npc_draw.vertices.size()==4*n&&npc_draw.vertices[0].c[0]==1);
