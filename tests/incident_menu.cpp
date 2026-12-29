@@ -68,7 +68,13 @@ int main(){
     assert(!d.pending&&d.has_picture&&d.details.find("Scene field")!=std::string::npos);
     const auto snapshot=d.details;
     current.mode=6;
+    // The report editor also works when the engine hooks are unavailable.
+    assert(!panel::gameplay_available());
     for(auto id:panel::display_order){
+        if(id==panel::HDAnimations){
+            assert(!panel::editable(display_settings.retro,id));
+            continue;
+        }
         assert(panel::selected()==id);
         if(id==panel::LocalReport)break;
         key(VK_DOWN);
