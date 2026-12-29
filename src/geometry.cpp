@@ -107,8 +107,7 @@ struct DisplaySettings {
     bool hd_textures=true;
     // The sharp backgrounds of the fields, from the same pack, on a switch of their own.
     bool hd_backgrounds=true;
-    // Independent opt-ins. Neither changes the clock or the texture pack.
-    bool hd_models=false,hd_animations=false;
+    bool hd_animations=false;
     RetroSettings retro;
     // Earlier versions also stored 90, 120 or -1 (follow the display).
     static constexpr int known_rate(int setting){return !setting||setting==30?setting:60;}
@@ -147,7 +146,6 @@ void DisplaySettings::load(const wchar_t* path){
     ap_multiplier=ap==2||ap==4?ap:1;
     hd_textures=GetPrivateProfileIntW(L"Display",L"HDTextures",1,path)!=0;
     hd_backgrounds=GetPrivateProfileIntW(L"Display",L"HDBackgrounds",1,path)!=0;
-    hd_models=GetPrivateProfileIntW(L"Display",L"HDModels",0,path)==1;
     hd_animations=GetPrivateProfileIntW(L"Display",L"HDAnimations",0,path)==1;
     fps_counter=std::clamp(int(GetPrivateProfileIntW(L"Display",L"FPSCounter",0,path)),0,3);
     const int scale=std::clamp(int(GetPrivateProfileIntW(L"Menu",L"ScalePercent",100,path)),min_menu_scale,max_menu_scale);
@@ -1758,7 +1756,7 @@ static std::unordered_set<uint32_t> hd_part_sizes;
 static unsigned hd_parts_used=0,hd_parts_stretched=0;
 // What the game wrote to the textures that take such parts, as it wrote it, kept while the pack is installed:
 // the menu's switch doubles those textures, or gives them back their own size, at once.
-struct HdPiece{int x,y,w,h;GLenum format;std::vector<BYTE> bytes;uint64_t key=0;int atlas_w=0,atlas_h=0;};
+struct HdPiece{int x,y,w,h;GLenum format;std::vector<BYTE> bytes;};
 static std::unordered_map<GLint,std::vector<HdPiece>> hd_pieces;static size_t hd_piece_bytes=0;
 // State 1: the parts are in use. 2: the pack is installed and switched off, its list is still known.
 static void hd_parts_open(){
@@ -1874,16 +1872,7 @@ static bool part(GLenum target,GLint level,GLint x,GLint y,GLsizei w,GLsizei h,G
         HdPiece* piece=nullptr;
         for(auto& old:list)if(old.x==x&&old.y==y&&old.w==w&&old.h==h){piece=&old;break;}
         if(!piece){list.push_back(HdPiece{x,y,w,h,format,{}});piece=&list.back();piece->bytes.resize(size_t(w)*h*4);hd_piece_bytes+=piece->bytes.size();}
-        piece->format=format;piece->key=found?found->key:0;
-        if(!list.front().atlas_w){
-            auto& page=list.front();
-            if(doubled!=hd_doubled.end()){
-                page.atlas_w=doubled->second.w;page.atlas_h=doubled->second.h;
-            }else{
-                glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&page.atlas_w);
-                glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&page.atlas_h);
-            }
-        }
+        piece->format=format;
         for(int r=0;r<h;++r)memcpy(&piece->bytes[size_t(r)*w*4],(const BYTE*)data+line*r,size_t(w)*4);
     }
     // Installed and switched off: the game writes the part itself.
@@ -1891,13 +1880,7 @@ static bool part(GLenum target,GLint level,GLint x,GLint y,GLsizei w,GLsizei h,G
     static std::vector<BYTE> out;
     if(doubled==hd_doubled.end()){
         GLint tw=0,th=0,internal=0;
-        auto known=hd_pieces.find(id);
-        if(known!=hd_pieces.end()&&!known->second.empty()){
-            tw=known->second.front().atlas_w;th=known->second.front().atlas_h;
-        }else{
-            glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&tw);
-            glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&th);
-        }
+        glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&tw);glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&th);
         glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_INTERNAL_FORMAT,&internal);
         glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pack);
         if(pack||tw<=0||th<=0||tw>2048||th>2048||x<0||y<0||x+w>tw||y+h>th)return false;
@@ -2534,7 +2517,6 @@ static void set_state(const State&s,const State* prior,bool restore_view,Sampler
     else if(!prior||!same_uniforms(s,*prior))apply_uniforms(s.program,s.uniforms);
 }
 struct Vertex {float p[4],c[4],uv[4][4],n[3];};
-#include "hd_model_geometry.h"
 struct Op {bool indexed_complete=false;GLbitfield clear=0;GLenum mode=0;GLuint target=0;State state;RasterExtra raster;std::vector<Vertex> vertices;};
 struct Target {Surface seed;GLuint texture=0;int w=0,h=0;bool active=false,depth=false,stencil=false;GLenum format=GL_RGBA8;GLint min_filter=GL_LINEAR,mag_filter=GL_LINEAR,wrap_s=GL_CLAMP_TO_EDGE,wrap_t=GL_CLAMP_TO_EDGE;};
 struct Frame {std::vector<Op> ops;std::unordered_map<GLuint,Target> targets;std::unordered_map<GLuint,GLuint> framebuffer_for_target;bool valid=true,started=false;unsigned vertex_count=0;int w=0,h=0,mode=-1,infirmary_room=-1,infirmary_top=-1;
@@ -3106,25 +3088,10 @@ static void count_shader_queries(){
     counted_GetUniformLocation=pGetUniformLocation;pGetUniformLocation=diagnostic_GetUniformLocation;
 }
 #endif
-// Field model refinement and the direct world pass both supply a complete
-// vertex stream. Restore the game's client arrays after submitting it.
-static void submit_vertex_stream(const Vertex* vertices,GLsizei count,GLenum mode){
-    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-    pBindBuffer(GL_ARRAY_BUFFER,0);
-    glEnableClientState(GL_VERTEX_ARRAY);glVertexPointer(4,GL_FLOAT,sizeof(Vertex),vertices->p);
-    glEnableClientState(GL_COLOR_ARRAY);glColorPointer(4,GL_FLOAT,sizeof(Vertex),vertices->c);
-    glEnableClientState(GL_NORMAL_ARRAY);glNormalPointer(GL_FLOAT,sizeof(Vertex),vertices->n);
-    for(int j=0;j<4;j++){
-        pClientActiveTexture(GL_TEXTURE0+j);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        glTexCoordPointer(4,GL_FLOAT,sizeof(Vertex),vertices->uv[j]);
-    }
-    glDrawArrays(mode,0,count);glPopClientAttrib();
-}
-#include "hd_field_models.h"
-static const Op* record_draw(GLenum mode,GLsizei count,GLenum type,const void*indices) {
+static void record_draw(GLenum mode,GLsizei count,GLenum type,const void*indices) {
     const double split_start=now();
     struct InCapture{InCapture(){in_capture_draw=true;}~InCapture(){in_capture_draw=false;}} in_capture;
-    if(!capture_start())return nullptr;
+    if(!capture_start())return;
     double split_mark=now();capture_split.target+=split_mark-split_start;++capture_split.draws;
     auto split=[&](double& slot){const double t=now();slot+=t-split_mark;split_mark=t;};
     demand(count>0&&unsigned(count)<=MAX_VERTICES&&building.vertex_count+count<=MAX_VERTICES,"vertex budget exceeded");
@@ -3146,19 +3113,7 @@ static const Op* record_draw(GLenum mode,GLsizei count,GLenum type,const void*in
         if(!render_target)t.copy=freeze_texture(t.id);
     }
     split(capture_split.textures);
-    building.ops.push_back(std::move(op));
-    auto& recorded=building.ops.back();
-    bool replaced=false;
-    if(hd_field_models::candidate(mode,count)&&
-       texture_dump::hd_pieces.count(recorded.state.texture[0].id)&&game_mode()==1){
-        // The native endpoint and any subsequent replay must see the very
-        // same stream. A rejected batch still has its original triangles.
-        static std::vector<Vertex> refined;
-        try{replaced=hd_field_models::prepare(recorded,MAX_VERTICES-building.vertex_count,refined);}
-        catch(const std::bad_alloc&){/* Leave the unmodified capture in place. */}
-    }
-    building.vertex_count+=unsigned(recorded.vertices.size());
-    return replaced?&recorded:nullptr;
+    building.vertex_count+=count;building.ops.push_back(std::move(op));
 }
 static double world_capture_time=0;
 static bool draw_native_atlas(GLenum,GLsizei,GLenum,const void*);
@@ -3173,18 +3128,13 @@ static void APIENTRY draw_hook(GLenum mode,GLsizei count,GLenum type,const void*
     texture_dump::DirectPage direct_page(mode==GL_TRIANGLES&&count==6&&enabled&&display_settings.atlas&&current.mode==2&&native_atlas_possible());
     texture_dump::bg::CanvasScale canvas_scale;
     if(native_deck_frame()){
-        if(display_settings.hd_models){
-            try{if(hd_field_models::live(mode,count,type,indices))return;}
-            catch(const std::exception&){/* GPU-only arrays use the game's submission. */}
-        }
         if(enabled&&display_settings.atlas&&draw_native_atlas(mode,count,type,indices))return;
         {texture_dump::FilterPass filter_pass;if(!filter_pass.skip){real_draw(mode,count,type,indices);filter_pass.finish([&]{real_draw(mode,count,type,indices);});}}return;
     }
     if(deck_renderer&&direct_world_frame()){texture_dump::FilterPass filter_pass;if(!filter_pass.skip){direct_world_draw(mode,count,type,indices);filter_pass.finish([&]{real_draw(mode,count,type,indices);});}return;}
     double began=loaded?now():0;
     if(foreign_error_test&&loaded&&!inside)glEnable(0x7fff);
-    const Op* model_draw=nullptr;
-    try{if(count>0)model_draw=record_draw(mode,count,type,indices);}catch(const std::exception&e){fail_frame(e.what());}
+    try{if(count>0)record_draw(mode,count,type,indices);}catch(const std::exception&e){fail_frame(e.what());}
     if(began&&!inside){
         // Diagnostic marker: reproduce a driver where every captured draw
         // costs about half a millisecond, as reported on a GTX 1060.
@@ -3192,10 +3142,6 @@ static void APIENTRY draw_hook(GLenum mode,GLsizei count,GLenum type,const void*
         const double elapsed=now()-began;
         capture_seconds+=elapsed;capture_count++;
         if(deck_renderer&&current.mode==2&&wide_picture())world_capture_time+=elapsed;
-    }
-    if(model_draw){
-        hd_field_models::submit(model_draw->vertices);
-        return;
     }
     {texture_dump::FilterPass filter_pass;if(!filter_pass.skip){real_draw(mode,count,type,indices);filter_pass.finish([&]{real_draw(mode,count,type,indices);});}}
 }
@@ -3970,13 +3916,6 @@ static void stats(){static double last=0;static unsigned ps=0;
     char line[320];snprintf(line,sizeof(line),
         "source %.2f/s | parity pass %u fail %u\n",(sources-ps)/(t-last),parity_ok,parity_fail);
     write_stats(line);ps=sources;last=t;
-    if(display_settings.hd_models||hd_field_models::interval.candidates||hd_field_models::interval.capped){
-        auto& counts=hd_field_models::interval;
-        snprintf(line,sizeof(line),"field HD models | %u pack draws, %u projection/depth rejected, %u atlas rejected | %u material draws, %u refined, %u skipped, %u capped | %u attempted, %u to %u vertices | %.2f ms total CPU refinement\n",
-                 counts.candidates,counts.layout_rejected,counts.atlas_rejected,counts.recognized,counts.refined,counts.skipped,counts.capped,
-                 counts.attempted_vertices,counts.refined_vertices,counts.refined_vertices*4,counts.seconds*1000.);
-        write_stats(line);counts={};
-    }
 #ifdef GEO_NATIVE_CAPTURE
     if(display_settings.hd_animations){
         animation_stats(line,sizeof(line));write_stats(line);
@@ -4690,7 +4629,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     if(inside||!wglGetCurrentContext()||(!loaded&&!initialize_gl())||
        GetCurrentThreadId()!=thread||wglGetCurrentContext()!=context)return real_swap(handle);
     if(!++memory_frame)memory_frame=1;
-    ++state_frame;hd_field_models::reset_budget();
+    ++state_frame;
     {RECT box{};if(GetClientRect(WindowFromDC(handle),&box)&&box.right>0&&box.bottom>0)window_wide=box.right*3>box.bottom*4+6;}
     clear_foreign_errors("the frame end");
     texture_dump::frame_end();
@@ -5162,7 +5101,6 @@ static void forget_deleted_context(){
     incident_history::recent={};
     field_scroll::last_field={};
     incident_report::reset(retro_panel::is_open());
-    hd_field_models::reset_budget();
     capture_target=0;test_capture_requested=false;last_swap=0;
     width=height=0;set_interval=nullptr;
     texture_dump::context_lost();

@@ -6,7 +6,7 @@ static bool open=false,dirty=false,failed=false;
 enum class CloseChoice { Save, Discard, KeepEditing };
 static bool confirm_close=false;
 static CloseChoice close_choice=CloseChoice::KeepEditing;
-enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, HDModels, HDAnimations, BattleMenus, GeneralMenus,
+enum Row { Profile, Lines, Pixels, Scan, Mask, Glow, Dither, Edges, MotionBlur, Map, Aspect, FPS, Sides, Counter, TVSimulation, TVScreen, PhosphorStrength, PhosphorSharpness, SaveCustom, Restore, ModUpdate, InstalledVersion, MenuSize, MenuShortcut, PreviousFilterShortcut, NextFilterShortcut, ReportBug, Textures, Backgrounds, HDAnimations, BattleMenus, GeneralMenus,
            LocalReport,QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp,RowCount };
 enum class Section { Display, ScreenFilter, MenuSettings, Gameplay };
 static constexpr Section sections[]={Section::Display,Section::ScreenFilter,Section::MenuSettings,Section::Gameplay};
@@ -99,7 +99,7 @@ static int preset(const RetroSettings& s) {
     }
     return s.mode==1?profile_count:profile_count+1;
 }
-static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,HDModels,HDAnimations,LocalReport,ReportBug,ModUpdate,InstalledVersion};
+static constexpr Row display_order[]={Aspect,BattleMenus,GeneralMenus,FPS,Map,Sides,Counter,Textures,Backgrounds,HDAnimations,LocalReport,ReportBug,ModUpdate,InstalledVersion};
 static constexpr Row filter_order[]={Profile,Lines,Pixels,Edges,Dither,MotionBlur,Scan,Mask,Glow,TVSimulation,TVScreen,PhosphorStrength,PhosphorSharpness,Restore,SaveCustom};
 static constexpr Row menu_order[]={MenuSize,MenuShortcut,PreviousFilterShortcut,NextFilterShortcut};
 static constexpr Row gameplay_order[]={QuickRewards,ReuseHand,QuickRematch,TargetLevel,TargetCard,Draw100,GfAp};
@@ -308,7 +308,8 @@ static bool save_file(const wchar_t* path,const RetroSettings& value,int selecte
     }else if(display_row>=MenuShortcut&&display_row<=NextFilterShortcut){
         if(ok)ok=number(temp,L"Menu",shortcuts[display_row-MenuShortcut].key,display_value);
     }else if(display_row>=Textures&&display_row<=HDAnimations){
-        static constexpr const wchar_t* keys[]={L"HDTextures",L"HDBackgrounds",L"HDModels",L"HDAnimations"};
+        static constexpr const wchar_t* keys[]={L"HDTextures",L"HDBackgrounds",L"HDAnimations"};
+        static_assert(std::size(keys)==HDAnimations-Textures+1);
         if(ok)ok=number(temp,L"Display",keys[display_row-Textures],display_value);
     }else if(display_row==BattleMenus||display_row==GeneralMenus){
         if(ok)ok=number(temp,L"Display",display_row==BattleMenus?L"WideBattleMenus":L"WideMenus",display_value);
@@ -467,9 +468,9 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
         if(persist(path,s,active_profile,-1,Backgrounds,value)){display_settings.hd_backgrounds=value!=0;hd_refresh.store(true);}
         return;
     }
-    if(row==HDModels||row==HDAnimations){
-        bool& on=row==HDModels?display_settings.hd_models:display_settings.hd_animations;
-        if(persist(path,s,active_profile,-1,row,!on))on=!on;
+    if(row==HDAnimations){
+        const bool value=!display_settings.hd_animations;
+        if(persist(path,s,active_profile,-1,HDAnimations,value))display_settings.hd_animations=value;
         return;
     }
     if(row==BattleMenus||row==GeneralMenus){

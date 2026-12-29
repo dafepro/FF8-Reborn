@@ -3,7 +3,7 @@
 namespace retro_panel_draw {
 #include "ffvi_menu_canvas.h"
 static Surface panel;
-static std::array<int,66> last_state{};
+static std::array<int,65> last_state{};
 static unsigned last_update_revision=0;
 static unsigned last_report_revision=0;
 static bool painted=false;
@@ -250,8 +250,6 @@ static void draw_display(Canvas& c,int selected,retro_panel::UpdateState update,
                   menu_locale::text(wide&&spread?L"Widescreen":L"Original (4:3)"),display_width-9,wide?ink:muted,wide?ink:muted);
     }
     draw_textures(c,selected,texture_view(),rows);
-    row_label(c,HDModels,selected,rows.y(HDModels),display_row,menu_locale::text(L"HD models"),
-              menu_locale::text(display_settings.hd_models?L"On":L"Off"),display_width-9);
     row_label(c,HDAnimations,selected,rows.y(HDAnimations),display_row,menu_locale::text(L"HD animations"),
               gameplay_available()?menu_locale::text(display_settings.hd_animations?L"On":L"Off"):L"—",display_width-9,
               gameplay_available()?ink:muted,gameplay_available()?ink:muted);
@@ -390,8 +388,6 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
         L"Open the bug report form."
 #endif
         );
-    if(selected==HDModels)return menu_locale::text(hd_pack_installed.load()?
-        L"Smooth town characters within a frame budget.":L"Install the HD texture pack to smooth town characters.");
     if(selected==HDAnimations){
         if(!gameplay_available())return menu_locale::text(L"Requires the Western game engine.");
         return menu_locale::text(L"Smooth starts, stops and turns at 60 FPS and normal speed.");
@@ -593,7 +589,7 @@ static bool draw(const RetroSettings& settings,int selected,GLuint target,int w,
                                     int(display_settings.menu_shortcut),int(display_settings.previous_filter_shortcut),int(display_settings.next_filter_shortcut),retro_panel::recording_shortcut,retro_panel::shortcut_target,int(retro_panel::shortcut_candidate),retro_panel::shortcut_progress,retro_panel::shortcut_too_many,retro_panel::shortcut_conflict,retro_panel::update_choice_open,retro_panel::close_update_now,retro_panel::update_close_failed,display_settings.fps_setting+100*int(display_settings.wide_battle_menus)+200*int(display_settings.wide_menus),
                                     retro_panel::gameplay_available(),display_settings.quick_rewards,display_settings.reuse_hand,
                                     display_settings.quick_rematch,display_settings.card_target,display_settings.draw_100,display_settings.ap_multiplier,
-                                    display_settings.hd_models,display_settings.hd_animations};
+                                    display_settings.hd_animations};
     UpdateMeter meter=last_meter;
     unsigned update_revision=0;
 #ifdef GEO_NATIVE_CAPTURE
