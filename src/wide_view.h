@@ -199,8 +199,9 @@ struct WideView {
     static bool menu_canvas_draw(const Op& op){
         return op.target&&!op.clear&&!op.vertices.empty()&&std::abs(op.state.projection[0]-2.f/640)<.00001f;
     }
-    // A border or a fill of a menu window, never a letter.
-    static bool window_piece(const Vertex* q){
+    // Window borders and fills can share texture coordinates with part
+    // of the play-time label. Check its neighbours before stretching it.
+    static bool matches_window_uv(const Vertex* q){
         float u=1e9f,v=1e9f,bottom=-1e9f;
         for(int i=0;i<6;++i){const auto at=sheet_uv(q,i);u=std::min(u,at[0]);v=std::min(v,at[1]);bottom=std::max(bottom,at[1]);}
         if(double_sheet()){
@@ -219,10 +220,15 @@ struct WideView {
         outer_width=frame.w;
         struct Piece {const Op* op;int first,count;Bounds box;int group;bool cursor;float depth;};
         std::vector<Piece> pieces,fragments;
-        auto same_clip=[](const Piece& a,const Piece& b){
+        auto same_target_and_clip=[](const Piece& a,const Piece& b){
             const auto& x=a.op->state;const auto& y=b.op->state;
             return a.op->target==b.op->target&&x.scissor_on==y.scissor_on&&
                    (!x.scissor_on||!memcmp(x.scissor,y.scissor,sizeof(x.scissor)));
+        };
+        auto same_layer=[](const Piece& a,const Piece& b){
+            // Allow one UI depth step for shadows.
+            constexpr float depth_step=.0005f/31;
+            return std::abs(a.depth-b.depth)<=depth_step+1e-6f;
         };
         const MenuMove hold{std::numeric_limits<float>::quiet_NaN(),0};
         for(const auto& op:frame.ops){
@@ -245,8 +251,7 @@ struct WideView {
                     box.t=std::min(box.t,q[j].p[1]);box.b=std::max(box.b,q[j].p[1]);
                 }
                 // Window borders and fills, and anything that spans the canvas, are widened.
-                const bool window=step==6&&uses_texture(op.state)&&!keyed&&window_piece(q);
-                if(window){
+                if(step==6&&uses_texture(op.state)&&!keyed&&matches_window_uv(q)){
                     // The timer caption can cross a texture page. The right
                     // tile then has the UVs of a window border. Defer small
                     // footer pieces until both halves have been collected.
@@ -256,12 +261,11 @@ struct WideView {
                     continue;
                 }
                 if(box.r-box.l>=400)continue;
-                // The pointing hand follows what it points at and never leads it.
+                // Position the hand separately so it cannot move a label.
                 const bool cursor=step==6&&menu_hand(q,box.r-box.l,box.b-box.t);
                 pieces.push_back({&op,i,step,box,int(pieces.size()),cursor,q->p[2]});
             }
         }
-        constexpr float depth_step=.0005f/31;
         const size_t rigid=pieces.size();
         for(auto part:fragments){
             // A small tile is only text if a rigid sprite on the same layer
@@ -270,7 +274,7 @@ struct WideView {
                 const auto& label=pieces[i];
                 const auto& a=label.box;const auto& b=part.box;
                 if(label.cursor||label.count!=6||!uses_texture(label.op->state)||
-                   !same_clip(label,part)||std::abs(label.depth-part.depth)>depth_step+1e-6f||
+                   !same_target_and_clip(label,part)||!same_layer(label,part)||
                    a.r-a.l>36||a.r-a.l<8||std::abs(a.r-b.l)>.5f||
                    std::abs(a.t-b.t)>.5f||std::abs(a.b-b.b)>.5f)continue;
                 part.group=int(i);
@@ -289,16 +293,14 @@ struct WideView {
                 if(y.l>x.r+10)break;
                 const auto& left=pieces[order[a]];const auto& right=pieces[order[b]];
                 if(left.cursor||right.cursor)continue;
-                // A confirmation box can overlap a save slot. Keep its text
-                // on its own layer, allowing one UI depth step for shadows.
-                if(general&&std::abs(left.depth-right.depth)>depth_step+1e-6f)continue;
+                // A confirmation box can overlap a save slot. Keep its text on its own layer.
+                if(general&&!same_layer(left,right))continue;
                 // What a list clips stays apart from what points at it from outside.
-                if(!same_clip(left,right))continue;
+                if(!same_target_and_clip(left,right))continue;
                 const float rows=std::min(x.b,y.b)-std::max(x.t,y.t),columns=std::min(x.r,y.r)-std::max(x.l,y.l);
-                const float height=std::min(x.b-x.t,y.b-y.t),width=std::min(x.r-x.l,y.r-y.l);
+                const float height=std::min(x.b-x.t,y.b-y.t);
                 // Neighbours on a line, or lines stacked into a paragraph or a list column.
                 const bool aligned=std::abs(x.l-y.l)<.5f||std::abs(x.r-y.r)<.5f||std::abs(x.l+x.r-y.l-y.r)<1;
-                (void)width;
                 if((rows>=height*.5f&&rows>0)||(aligned&&columns>0&&rows>=-3))
                     pieces[root(order[a])].group=root(order[b]);
             }
@@ -315,7 +317,7 @@ struct WideView {
         }
         // A leading status marker (such as the GF learning triangle)
         // is part of its row, but not the start of the icon column. Look
-        // for two distinct nearby rows that start at this icon's X.
+        // for two nearby rows on the same layer that start at this icon's X.
         std::unordered_map<int,float> column;
         if(fixed_page)for(size_t i=0;i<pieces.size();++i){
             const auto& icon=pieces[i];const auto& a=icon.box;
@@ -329,7 +331,7 @@ struct WideView {
             for(auto k=first;k!=order.end();++k){
                 const auto& other=pieces[*k];const auto& b=other.box;
                 if(b.l>a.l+.5f)break;
-                if(other.cursor||other.count!=6||!same_clip(icon,other)||
+                if(other.cursor||other.count!=6||!same_target_and_clip(icon,other)||!same_layer(icon,other)||
                    std::abs(blocks.at(root(*k)).l-a.l)>.5f||
                    std::abs(b.t-a.t)<18||std::abs(b.t-a.t)>104)continue;
                 if(found&&std::abs(row-b.t)>=18){column[group]=a.l;break;}

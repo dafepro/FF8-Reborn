@@ -76,8 +76,8 @@ static constexpr int profile_count=sizeof(profiles)/sizeof(profiles[0]);
 static bool editable(const RetroSettings& s,int id) {
     if(id>=QuickRewards)return id<RowCount&&gameplay_available()&&!missing_gameplay_hook[id]&&
         (id!=TargetCard||card_recipes::valid(display_settings.card_target));
-    // Only a wide picture has room to spread the menus over.
     if(id==HDAnimations)return gameplay_available();
+    // Only a wide picture has room to spread the menus over.
     if(id==BattleMenus||id==GeneralMenus)return display_settings.wide;
     if(id>=TVScreen&&id<=PhosphorSharpness)return s.tv_active();
     if(id==TVSimulation||(id>=Lines&&id<=MotionBlur)){

@@ -126,7 +126,7 @@ static void timer_label(int w,int h){
         v.uv[0][0]=(v.p[0]==490?0.f:.0625f)/(double_sheet()?2.f:1.f);
         v.uv[0][1]=(v.p[1]==382?.5f:.5625f)/(double_sheet()?2.f:1.f);
     }
-    demand(WideView::window_piece(tile.vertices.data()),"exercise a timer sprite sharing border UVs");
+    demand(WideView::matches_window_uv(tile.vertices.data()),"exercise a timer sprite sharing border UVs");
     Frame f;f.w=w;f.h=h;f.mode=6;
     f.ops={sprite(468,382,22,16),tile};f.ops[0].state.texture[0].id=4;
     resolve_menu_layout(f,Frame{});
@@ -134,7 +134,7 @@ static void timer_label(int w,int h){
         if(direction)std::swap(f.ops[0],f.ops[1]);
         const WideView view(f,true);
         const auto a=placed(view,f.ops[direction]),b=placed(view,f.ops[1-direction]);
-        demand(std::abs(a.r-b.l)<.001f&&std::abs(b.r-b.l-16)<.001f,
+        demand(std::abs(a.r-b.l)<.001f&&std::abs(a.r-a.l-22)<.001f&&std::abs(b.r-b.l-16)<.001f,
                "both halves of PLAY retain their widths and share one edge");
     }
     auto separated=[&](){
@@ -148,9 +148,8 @@ static void timer_label(int w,int h){
 }
 static void learn_list(int w,int h){
     Frame f;f.w=w;f.h=h;f.mode=6;
-    // The Next LEVEL digits underneath the list approach the first
-    // hand from the left, on a different layer at the same screen Y.
-    f.ops={sprite(196,284,60,18)};
+    // Hidden Next LEVEL digits overlap the fingertip at the sixth row.
+    f.ops={sprite(254,284,16,18)};
     for(auto& v:f.ops[0].vertices)v.p[2]=.002f;
     for(int i=0;i<10;++i){
         auto icon=sprite(272,144+26*i,20,22);
@@ -161,19 +160,32 @@ static void learn_list(int w,int h){
     f.ops.push_back(marker);
     f.ops.push_back(sprite(222,140,40,32,true));
     resolve_menu_layout(f,Frame{});
-    float hand_x=0;
+    auto check_tip=[&](const WideView& view){
+        const auto hand=placed(view,f.ops.back());
+        demand(std::abs(hand.r-(320+(262-320)*view.menu_stretch))<.001f,
+               "the native fingertip anchors the hand independently of nearby text");
+    };
     for(int row=0;row<10;++row){
         const float top=144+26*row;
         f.ops.back()=sprite(222,top-4,40,32,true);
         f.ops[11]=sprite(252,top,16,24);f.ops[11].state=f.ops[1].state;
-        const WideView view(f,true);const auto hand=placed(view,f.ops.back());
-        if(!row)hand_x=hand.l;
-        demand(std::abs(hand.l-hand_x)<.001f,"the same hand column across varying hidden text");
+        const WideView view(f,true);
+        check_tip(view);
         const auto first=placed(view,f.ops[1]);
         for(int i=1;i<=10;++i)
             demand(std::abs(placed(view,f.ops[i]).l-first.l)<.001f,"learning marker cannot indent its row");
         demand(std::abs(placed(view,f.ops[11]).l+20-first.l)<.001f,"preserve marker spacing");
     }
+    // Point at row six while the learning marker stays on row one.
+    f.ops[11]=marker;
+    f.ops.back()=sprite(222,270,40,32,true);
+    check_tip(WideView(f,true));
+
+    // Rows behind a foreground label cannot establish its icon column.
+    for(int i=2;i<=10;++i)for(auto& v:f.ops[i].vertices)v.p[2]=.002f;
+    const WideView isolated(f,true);
+    demand(std::abs(placed(isolated,f.ops[11]).l-(320+(252-320)*isolated.menu_stretch))<.001f,
+           "an unrelated layer cannot indent a foreground label");
 }
 static void verify(int w,int h){
     timer_label(w,h);learn_list(w,h);
