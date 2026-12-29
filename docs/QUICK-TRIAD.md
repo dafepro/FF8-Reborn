@@ -1,6 +1,12 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.7** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **HD animations** option under **Display** requires 60 FPS at normal speed.
+Quick Triad **v1.7.8-qt.8** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **HD animations** option under **Display** requires 60 FPS at normal speed.
+
+## Display changes in v1.7.8-qt.8
+
+The experimental **HD models** option has been removed. It subdivided the original triangles with little visible benefit. Town characters now use their original geometry. **HD animations**, **HD textures** and **HD backgrounds** keep their existing settings. Any old model setting in the INI file is ignored.
+
+The GF learning list now ignores icons behind the active panel when aligning a marked row. Field reports keep the last camera offset shown before Reborn opened.
 
 ## Field motion and menu fixes in v1.7.8-qt.7
 
@@ -26,25 +32,15 @@ The mod uses the first XInput controller with a recent reading. Steam Input shou
 
 In a local bug report, check **Field turns**. An increasing count for `intermediate` means the stick supplied finer headings. The `blended` count measures eased poses, so it can increase with digital controls too.
 
-## Town models and animation in v1.7.8-qt.4
+## HD animations in v1.7.8-qt.4
 
-Both options are off by default. Open **Reborn → Display** during a playable field scene. Changes save immediately. Neither option adds a shortcut or alters a save file.
-
-### HD models
-
-Install the HD texture pack, then turn on **HD models** to smooth all supported town characters. Texture upscaling can stay off. The renderer uses the pack’s list of known materials to distinguish character geometry from scenery. It leaves battles, movies, the world map and interface elements alone.
-
-The renderer subdivides each eligible triangle into four and adjusts curved edges. It retains the original corners, follows the existing pose and interpolates the texture coordinates. The effect is most visible on curved surfaces close to the camera. Open edges, hard creases and unsafe batches keep their original shape. The mod includes no replacement character files.
-
-The characters share a limit of 12,288 input vertices per frame. After 2 ms of CPU refinement time the renderer stops starting new batches until the next frame. A batch already in progress can finish. Crowded scenes may therefore mix refined and original geometry. The game keeps its original draw order.
-
-### HD animations
+This option is off by default. Open **Reborn → Display** during a playable field scene. Changes save immediately.
 
 Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable **HD animations**. Start walking from rest, release the controls, then repeat at a run. On supported Western editions, the field player eases into and out of the new limb pose over six ticks (100 ms). The blend changes only the visible pose. The game still controls speed, collision, encounter timing and script clocks. The blend uses changes in movement, controls and the current animation. Locked controls, active dialogue, shared clips and abrupt position changes cancel it.
 
 ### Checking a scene
 
-**Local bug report** records the number of recognized model draws, refinements, skipped batches, animation transitions and blended ticks. The session log includes `field HD models` and `field HD animations` entries. Check the refinement counter for actual geometry changes and the capped count for batches left at their original detail level. CPU refinement time excludes the GPU draw.
+**Local bug report** records animation transitions, blended ticks, turns and pauses during contact. The session log includes `field HD animations` entries while the option is enabled.
 
 ## World map in v1.7.8-qt.3
 
@@ -181,7 +177,6 @@ Changes save immediately to `FF8-Horizonte.ini` beside `FFVIII.exe`. Existing ch
 
 ```ini
 [Display]
-HDModels=0
 HDAnimations=0
 
 [TripleTriad]
@@ -209,6 +204,6 @@ $tools = @{ GlewInclude = 'C:\deps\glew\include'; Zig = 'C:\tools\zig\zig.exe' }
 .\tests\quick-triad.ps1 @tools
 ```
 
-The build produces `dist/FF8-Reborn-Setup.exe` and `dist/FF8-Reborn-Deck-Setup`. The packaged copies add Quick Triad to their filenames for identification. The test script covers gameplay, settings, controllers, card transitions, field models and animation, camera scrolling, menu layout and rendering on both build profiles. Use `-Platform windows` or `-Platform deck` to run just one. The Deck tests exercise the Proton-targeted DLL logic on Windows. They do not start SteamOS.
+The build produces `dist/FF8-Reborn-Setup.exe` and `dist/FF8-Reborn-Deck-Setup`. The packaged copies add Quick Triad to their filenames for identification. The test script covers gameplay, settings, controllers, card transitions, field animation, camera scrolling, menu layout and rendering on both build profiles. Use `-Platform windows` or `-Platform deck` to run just one. The Deck tests exercise the Proton-targeted DLL logic on Windows. They do not start SteamOS.
 
 For an in-game check, keep a separate save and compare inventory before and after One, Diff, All and a Direct trade with an outgoing card. Check that Memory stops at the final confirmation and that cancelling the menu allows manual picks. Confirm that Rematch starts one challenge and that Finish and Cancel leave you on the field. Try Draw on a partly stocked spell, then switch AP to 1× for a baseline. Compare the ability progress and EXP with a repeat battle at 2×.
