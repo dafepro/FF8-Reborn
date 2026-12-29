@@ -1,8 +1,13 @@
 #pragma once
-// Included inside engine_rate. EFIGS 28E6D0..28E74F initializes the
-// player's three clip selectors, normally 0, 1 and 2. Read the live IDs
-// so a different field or character can choose a different set.
+// Included inside engine_rate. Camera tracking also uses the 60 Hz field
+// clock but works independently of the optional animation and input changes.
 namespace field_motion {
+static bool can_sample(){
+    return active()&&stage==3&&efigs()&&!retro_panel::is_open()&&!quick_rematch::capturing();
+}
+static bool animations_enabled(){return display_settings.hd_animations&&can_sample();}
+// EFIGS 28E6D0..28E74F initializes the player's three clip selectors,
+// normally 0, 1 and 2. Some fields or characters use different IDs.
 enum class Clip : uint8_t { unknown, idle, walk, run, other };
 static Clip classify(uint32_t actor,const BYTE* header){
     if(!efigs()||!actor||actor>UINT32_MAX-0x251||!header)return Clip::unknown;

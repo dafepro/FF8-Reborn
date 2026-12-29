@@ -26,23 +26,18 @@ static bool angle(Axes stick,uint8_t native,uint8_t& out){
     return true;
 }
 static uint8_t resolve(uint32_t address,uint8_t native,Axes stick){
-    if(!display_settings.hd_animations||!active()||stage!=3||!efigs()||
-       retro_panel::is_open()||quick_rematch::capturing())return native;
+    if(!field_motion::animations_enabled())return native;
     ++reads;
     uint8_t result;
     if(!angle(stick,native,result))return native;
-    uint32_t list=0,dialogue=0;
+    uint32_t list=0;
     uint16_t player;
     uint8_t lock,fixed_facing;
     using quick_rematch::read;
     if(!read(player_index,player)||player>=entity_count(list)||
        address!=list+uint32_t(player)*quick_rematch::stride+0x23f||
        !read(quick_rematch::locked,lock)||lock||!read(address+1,fixed_facing)||fixed_facing||
-       !read(field_dialogue::state_ptr,dialogue))return native;
-    if(dialogue){
-        uint8_t windows=0;
-        if(dialogue>UINT32_MAX-0xd4||!read(dialogue+0xd3,windows)||windows)return native;
-    }
+       !field_dialogue::no_open_windows())return native;
     input_actor=read(field_frames,input_tick)?address-0x23f:0;
     ++aligned;
     if(result!=native)++intermediate;

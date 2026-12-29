@@ -344,12 +344,13 @@ static void __cdecl pose(void* cpu){
     if(patches.count){pose_original(cpu);return;}
     // The native builder discards the low four bits. Apply the fraction
     // directly to the temporary keyframe and leave the game's cursor alone.
-    hd_locomotion::Sample player{};
-    const bool hd=hd_locomotion::identify(player);
-    if(active()&&stage>=3)blend_keyframes(models,patches,hd?&player:nullptr);
-    if(hd)hd_locomotion::prepare(patches,player);
+    // Read the player once so limb blending and turning use the same tick.
+    hd_locomotion::Sample sample{};
+    const auto* player=hd_locomotion::identify(sample)?&sample:nullptr;
+    if(active()&&stage>=3)blend_keyframes(models,patches,player);
+    if(player)hd_locomotion::prepare(patches,*player);
     else reset_field_animation();
-    {field_turn_pose::Guard turn;pose_original(cpu);}
+    {field_turn_pose::Guard turn(player);pose_original(cpu);}
     patches.restore();
 }
 static void (__cdecl *world_pose_original)(void*);

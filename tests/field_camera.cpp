@@ -56,6 +56,13 @@ int main(){
     cell<int16_t>(scene+0x56)=7;cell<int16_t>(scene+0x58)=11;
     capture(13,-9);settle(1,-1);assert(!camera::sample().valid);
     camera::installed=true;
+    // Switching back to widescreen cannot reuse a projection recorded in 4:3.
+    geo::display_settings.wide=false;capture(13,-9);
+    geo::display_settings.wide=true;assert(!camera::sample().valid);
+    geo::window_wide=false;capture(13,-9);
+    geo::window_wide=true;assert(!camera::sample().valid);
+    geo::enabled=false;capture(13,-9);
+    geo::enabled=true;assert(!camera::sample().valid);
     for(int a=-15;a<=15;++a)for(int b=-15;b<=15;++b){
         capture(a,b);settle(a/8,b/8);
         auto s=camera::sample();

@@ -23,8 +23,7 @@ static void __cdecl probe(void* cpu){
     uint32_t sp;
     memcpy(&sp,static_cast<const BYTE*>(cpu)+0x2c,sizeof(sp));
     original(cpu);
-    if(!display_settings.hd_animations||!active()||stage!=3||!efigs()||
-       retro_panel::is_open()||quick_rematch::capturing())return;
+    if(!field_motion::animations_enabled())return;
     // 29662E and 296830 test the two 45-degree offsets. Their 0/1
     // results become 0/4 in preserved guest registers at 2966E5 and
     // 296910. The unlocked player tests all three at 296B4B..296B7B.

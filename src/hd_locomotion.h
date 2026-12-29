@@ -1,13 +1,13 @@
 #pragma once
-// Included inside engine_rate. Smooth the change between two locomotion
-// clips after the usual half-tick interpolation, only for the field player.
+// Included inside engine_rate. Blend the field player's starts and stops
+// after sampling the current keyframe and preserve stride during brief contact.
 namespace hd_locomotion {
 static unsigned transitions=0,samples=0;
 static constexpr unsigned duration=6; // 100 ms, independent of clip speed
 using field_motion::Clip;
 struct Sample : ActorClip {
     Clip clip;
-    bool walking()const{return clip==Clip::walk||clip==Clip::run;}
+    bool moving_clip()const{return clip==Clip::walk||clip==Clip::run;}
     int32_t xyz[3];
     uint32_t tick;
     uint16_t cursor,bones;
@@ -22,11 +22,8 @@ struct Sample : ActorClip {
         if(!read(quick_rematch::locked,lock)||lock||!read(player_index,player)||player>=entity_count(list)||
            !read(engine_layout->field,id)||!read_actor(list+player*quick_rematch::stride,id)||
            !read(field_frames,tick)||!read(quick_rematch::buttons,keys)||!read(actor+0x190,xyz))return false;
-        // Some unlocked scripts animate the player while a message is up.
-        // The same EFIGS active-window mask is used by field_dialogue.
-        uint32_t dialogue=0;uint8_t windows=0;
-        if(read(field_dialogue::state_ptr,dialogue)&&dialogue&&dialogue<=UINT32_MAX-0xd4&&
-           read(dialogue+0xd3,windows)&&windows)return false;
+        // Some scripts animate the unlocked player during a message.
+        if(!field_dialogue::no_open_windows())return false;
         direction=(keys&quick_rematch::directions)!=0;
         BYTE header[0x80];int32_t tag;
         if(!read(model,header)||(header[0x60]&1)||(header[0x72]&4))return false;
@@ -36,6 +33,22 @@ struct Sample : ActorClip {
         memcpy(&cursor,header+0x52,2);
         return data&&bones>=2&&bones<=max_bones&&length>=16&&cursor<length&&
                uint64_t(data)+((length+15u)>>4)*size()<=0x100000000ULL;
+    }
+    // Limb and turn histories can reset independently. Reject a discontinuity
+    // in any axis, but only planar movement counts as a step.
+    bool continuous_from(const Sample& prior,bool& moved)const{
+        const unsigned elapsed=tick-prior.tick;
+        if(!prior.model||!same_actor(prior)||bones!=prior.bones||elapsed>1)return false;
+        constexpr int64_t limit=64*4096;
+        int64_t planar_squared=0;
+        for(int i=0;i<3;++i){
+            const int64_t delta=int64_t(xyz[i])-prior.xyz[i];
+            if(delta>=limit||delta<=-limit||(!elapsed&&delta))return false;
+            if(i<2)planar_squared+=delta*delta;
+        }
+        if(planar_squared>=limit*limit)return false;
+        moved=planar_squared>0;
+        return true;
     }
     // The native builder processes the whole table in one call. Editing any
     // part of a shared clip would also change an NPC's pose on this tick.
@@ -58,7 +71,7 @@ struct Sample : ActorClip {
 struct History {
     Stride stride;
     Sample prior;
-    bool moved,edge,pending_steer;
+    bool moved,movement_changed,pending_steer;
     unsigned age;
     BYTE displayed[keyframe_bytes],source[keyframe_bytes];
     field_rotation::Quaternion arc[max_bones-1];
@@ -100,28 +113,19 @@ static void ease(const Sample& s,const BYTE* target,bool start){
     }
 }
 static bool identify(Sample& s){
-    return display_settings.hd_animations&&active()&&stage==3&&efigs()&&
-           !retro_panel::is_open()&&!quick_rematch::capturing()&&s.read()&&s.clip!=Clip::other;
+    return field_motion::animations_enabled()&&s.read()&&s.clip!=Clip::other;
 }
 static void prepare(PosePatches& patches,const Sample& s){
     BYTE target[keyframe_bytes];
     if(!native_pose::fetch(s.address(),target,s.size())){reset();return;}
     auto& h=history;
     const auto& p=h.prior;
-    const unsigned elapsed=s.tick-p.tick;
     auto seed=[&](){
-        h.prior=s;h.moved=h.edge=h.pending_steer=false;h.age=0;
+        h.prior=s;h.moved=h.movement_changed=h.pending_steer=false;h.age=0;
         h.stride.begin(s);memcpy(h.displayed,target,s.size());
     };
-    if(!p.model||!s.same_actor(p)||p.bones!=s.bones||elapsed>1){seed();return;}
-    int64_t distance=0;
-    constexpr int64_t limit=64*4096;
-    for(int i=0;i<3;++i){
-        const int64_t d=int64_t(s.xyz[i])-p.xyz[i];
-        if(d>=limit||d<=-limit||(!elapsed&&d)){seed();return;}
-        if(i<2)distance+=d*d;
-    }
-    if(distance>=limit*limit){seed();return;}
+    bool moved;
+    if(!s.continuous_from(p,moved)){seed();return;}
     const bool same=s==p&&s.clip==p.clip;
     auto display=[&](){
         // Only the ten-bit angles are transferable across poses.
@@ -129,7 +133,7 @@ static void prepare(PosePatches& patches,const Sample& s){
         if(!apply(s,target,patches)){reset();return false;}
         return true;
     };
-    if(!elapsed){
+    if(s.tick==p.tick){
         if(!same||s.cursor!=p.cursor){seed();return;}
         if(h.age||h.stride.blocked||h.stride.shifted(s))display();
         return;
@@ -144,23 +148,23 @@ static void prepare(PosePatches& patches,const Sample& s){
     // An idle frame during a short obstruction is part of the same stride.
     // Releasing input or staying blocked long enough produces one real stop.
     bool start=false;
-    const bool moved=distance>0,edge=moved!=h.moved;
+    const bool movement_changed=moved!=h.moved;
     const bool steering_edge=s.direction!=p.direction&&s.direction!=moved;
     if(!resumed){
         if(paused)start=true;
         else if(s.clip!=Clip::unknown&&p.clip!=Clip::unknown)
-            start=!same&&s.walking()!=p.walking();
+            start=!same&&s.moving_clip()!=p.moving_clip();
         else{
             // Legacy or ambiguous selectors. Allow one tick of skew between
             // a press, the first displacement and the new clip.
             const bool pending=h.pending_steer&&s.direction==p.direction&&s.direction!=moved;
-            start=!same&&(edge||h.edge||steering_edge||pending);
+            start=!same&&(movement_changed||h.movement_changed||steering_edge||pending);
         }
     }
     if(start)h.age=1;
     else if(!same&&!resumed)h.age=0;
     else if(h.age&&++h.age>=duration)h.age=0;
-    h.prior=s;h.moved=moved;h.edge=edge;h.pending_steer=same&&steering_edge;
+    h.prior=s;h.moved=moved;h.movement_changed=movement_changed;h.pending_steer=same&&steering_edge;
     BYTE gait[keyframe_bytes];
     if(shifted&&!h.stride.sample(s,patches,gait)){seed();return;}
     const BYTE* pose=shifted?gait:target;

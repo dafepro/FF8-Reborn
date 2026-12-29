@@ -22,16 +22,14 @@ static void reset(){last={};}
 static constexpr uint32_t camera_slot=0x1ce4906,scene_ptr=0x1cdc744,slots=0x1ce4780;
 static constexpr uint32_t record(unsigned i){return slots+28*i;}
 static bool enabled_now(){
-    return installed&&efigs()&&active()&&stage==3&&!retro_panel::is_open()&&!quick_rematch::capturing();
+    return installed&&enabled&&wide_picture()&&field_motion::can_sample();
 }
 static bool controlled(uint8_t target){
     uint16_t player;
-    uint8_t lock,windows;
-    uint32_t dialogue;
+    uint8_t lock;
     using quick_rematch::read;
     return target<32&&read(player_index,player)&&player==target&&
-        read(quick_rematch::locked,lock)&&!lock&&read(field_dialogue::state_ptr,dialogue)&&
-        (!dialogue||(dialogue<=UINT32_MAX-0xd4&&read(dialogue+0xd3,windows)&&!windows));
+        read(quick_rematch::locked,lock)&&!lock&&field_dialogue::no_open_windows();
 }
 static bool scroll_enabled(){
     // The field compositor bypasses the scroll slots on the alternate

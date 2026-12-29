@@ -48,38 +48,30 @@ class Guard {
 public:
     Guard(const Guard&)=delete;
     Guard& operator=(const Guard&)=delete;
-    Guard(){
-        if(!display_settings.hd_animations||!active()||stage!=3||!efigs()||
-           retro_panel::is_open()||quick_rematch::capturing()){reset();return;}
+    explicit Guard(const Sample* player){
+        if(!player)return; // pose() already cleared both histories
+        const auto& s=*player;
         // EFIGS 27A98B..27AA15 converts (facing + 64) << 4 to Z yaw.
         // 87F170 writes XYZ at model+0x18, consumed by 88B05C. Skip custom
         // rotations and scripts that disable movement-to-facing transfer.
-        Sample s{};
         uint8_t heading[3];uint16_t xyz[3];
-        if(!s.read()||s.clip==field_motion::Clip::other||!quick_rematch::read(s.actor+0x23f,heading)||heading[1]||
+        if(!quick_rematch::read(s.actor+0x23f,heading)||heading[1]||
            !quick_rematch::read(s.model+0x18,xyz)||xyz[0]||xyz[1]||
            (xyz[2]&4095)!=(((heading[2]+64)<<4)&4095)){reset();return;}
         auto& h=history;
         const auto& p=h.prior;
-        const unsigned elapsed=s.tick-p.tick;
         const int target=xyz[2]&4095;
         auto seed=[&](){h={s,target,target,0,0,s.direction};};
-        if(!p.model||!s.same_actor(p)||s.bones!=p.bones||elapsed>1){seed();return;}
-        constexpr int64_t limit=64*4096;
-        int64_t distance=0;
-        for(int i=0;i<3;++i){
-            const int64_t d=int64_t(s.xyz[i])-p.xyz[i];
-            if(d>=limit||d<=-limit||(!elapsed&&d)){seed();return;}
-            if(i<2)distance+=d*d;
-        }
-        if(distance>=limit*limit){seed();return;}
-        if(!elapsed){
+        bool moved;
+        if(!s.continuous_from(p,moved)){seed();return;}
+        const bool new_tick=s.tick!=p.tick;
+        if(!new_tick){
             if(!(s==p)||s.cursor!=p.cursor||h.target!=target){seed();return;}
         }else{
             // Native analog input can move without mapped D-pad bits.
             // Allow the idle clip on release. Discard stationary turns
             // and unrelated clip changes while no one is steering.
-            const bool steering=s.direction||(s.clip!=field_motion::Clip::idle&&distance&&heading[0]==heading[2]);
+            const bool steering=s.direction||(s.clip!=field_motion::Clip::idle&&moved&&heading[0]==heading[2]);
             if(!steering&&(target!=h.target||(!(s==p)&&!h.steering))){seed();return;}
             advance(target);h.prior=s;h.steering=steering;
         }
@@ -90,7 +82,7 @@ public:
         if(!yaw||*yaw!=xyz[2]){yaw=nullptr;reset();return;}
         original=*yaw;written=uint16_t((original&0xf000)|h.shown);
         *yaw=written;
-        if(elapsed)++blends;
+        if(new_tick)++blends;
     }
     ~Guard(){
         if(!yaw)return;

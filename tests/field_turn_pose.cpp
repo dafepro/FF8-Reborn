@@ -123,6 +123,15 @@ int main(){
     assert(tick(64,true,64*4096)==yaw(64));
     ++cell<uint16_t>(engine_layout->field);assert(tick(0)==yaw(0));
     ++cell<uint16_t>(actor+rematch::script);assert(tick(64)==yaw(64));
+    // Vertical movement alone is not a steering request. A diagonal warp
+    // must reset the pose even if each axis is within the distance limit.
+    cell<int32_t>(actor+0x198)+=4096;
+    assert(tick(0,false)==yaw(0));
+    cell<int32_t>(actor+0x194)+=48*4096;
+    assert(tick(64,true,48*4096)==yaw(64));
+    // A rebuild at a new position in the same tick invalidates the arc.
+    assert(tick(0)!=yaw(0));
+    assert(tick(0,true,1,0)==yaw(0));
     auto suspend=[](auto change){
         turn::reset();tick(0);assert(tick(64)!=yaw(64));
         change(true);assert(tick(64)==yaw(64));

@@ -11,7 +11,7 @@ struct Stride {
     bool shifted(const Sample& s)const{return gait==s&&phase!=s.cursor;}
     void begin(const Sample& s){
         *this={};
-        if(s.walking()&&s.length>16&&!(s.length&15)){
+        if(s.moving_clip()&&s.length>16&&!(s.length&15)){
             gait=s;phase=s.cursor;
         }
     }
@@ -23,7 +23,7 @@ struct Stride {
         return true;
     }
     bool advance(const Sample& s,const Sample& prior){
-        if(!s.walking()||!(gait==s)){begin(s);return false;}
+        if(!s.moving_clip()||!(gait==s)){begin(s);return false;}
         if(blocked){
             // Preserve the observed animation rate. On the first attempted
             // stride there may be no prior pair of moving frames yet.

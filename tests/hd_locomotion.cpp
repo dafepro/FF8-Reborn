@@ -150,6 +150,7 @@ int main(){
     cell<uint16_t>(rate::player_index)=1;
     cell<uint8_t>(actor+0x256)=slot;
     cell<uint8_t>(rematch::locked)=0;
+    cell<uint32_t>(rate::field_dialogue::state_ptr)=0;
     cell<uint32_t>(rate::models+slot*4)=model;
     cell<uint16_t>(model+0xe)=3;
     frame(idle,1000);frame(walk,72);frame(walk+bytes,92);frame(run,144);frame(run+bytes,164);
@@ -215,6 +216,9 @@ int main(){
         change(false);assert(tick(idle,0)==1000);
     };
     suspended([](bool on){cell<uint8_t>(rematch::locked)=on;});
+    // Unknown dialogue state suspends both blending and turning.
+    suspended([](bool on){cell<uint32_t>(rate::field_dialogue::state_ptr)=on?UINT32_MAX:0;});
+    suspended([](bool on){cell<uint32_t>(rate::field_dialogue::state_ptr)=on?0x1f000:0;});
     cell<uint32_t>(rate::field_dialogue::state_ptr)=0x16000;
     cell<uint8_t>(0x160d3)=0;
     suspended([](bool on){cell<uint8_t>(0x160d3)=on?4:0;});

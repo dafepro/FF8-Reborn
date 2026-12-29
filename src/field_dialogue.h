@@ -6,6 +6,14 @@ namespace field_dialogue {
 using ReadByte=uint8_t(__cdecl*)(uint32_t);
 static ReadByte original=nullptr;
 static constexpr uint32_t state_ptr=0xb8ee90,windows=0x1d2b330,stride=60;
+// A null state means no message. If the EFIGS window mask cannot be
+// read, leave motion and camera control to the game.
+static bool no_open_windows(){
+    uint32_t state;
+    uint8_t mask;
+    return quick_rematch::read(state_ptr,state)&&
+           (!state||(state<=UINT32_MAX-0xd4&&quick_rematch::read(state+0xd3,mask)&&!mask));
+}
 struct Message {
     uint32_t state=0,text=0,owner=0,channel=0;
     uint16_t field=0;
