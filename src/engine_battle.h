@@ -177,7 +177,12 @@ static Mat mix(const Mat& a,const Mat& b,float t,float* moved){
 // ---- the engine's draw list: an ordering table whose entries point at pool
 // nodes; each node names a primitive and continues through the primitive's
 // tag (low 24 bits) and its own byte at +0x16 (high 8 bits) ----
-static unsigned unlink(uint32_t list,const std::vector<std::pair<uint32_t,uint32_t>>& ranges){
+using Ranges=std::vector<std::pair<uint32_t,uint32_t>>;
+static bool replaced(uint32_t prim,const Ranges& ranges){
+    for(const auto& r:ranges)if(prim>=r.first&&prim<r.second)return true;
+    return false;
+}
+static unsigned unlink(uint32_t list,const Ranges& ranges){
     uint32_t at=list,previous=0;bool previous_node=false;unsigned removed=0;
     for(unsigned n=0;n<0x20000&&at;++n){
         if(at>=pool_base&&at<pool_base+pool_size){
@@ -185,8 +190,7 @@ static unsigned unlink(uint32_t list,const std::vector<std::pair<uint32_t,uint32
             if(!prim||!native_pose::fetch(prim,&tag,4)||!native_pose::fetch(at+0x16,&high,1))break;
             const bool last=(tag&0xffffff)==0xffffff;
             const uint32_t next=(uint32_t(high)<<24)|(tag&0xffffff);
-            bool drop=false;for(const auto& r:ranges)drop|=prim>=r.first&&prim<r.second;
-            if(drop&&previous){
+            if(previous&&replaced(prim,ranges)){
                 if(previous_node){
                     const uint32_t owner=rd32(previous);
                     wr32(owner,(rd32(owner)&0xff000000u)|(tag&0xffffff));store(previous+0x16,&high,1);
@@ -352,31 +356,61 @@ static void list_primitives(uint32_t list,uint32_t redrawn_from,uint32_t redrawn
     }
     listed_set=true;
 }
-static uint32_t highest(uint32_t list,uint32_t from,uint32_t limit){
-    uint32_t at=list,top=0;
+// At 16,384 nodes the engine skips the entire 3D pass. In a dense battle
+// (e.g. X-ATM092) appending a second copy of the scene can hit that limit.
+// During the existing search for late primitives, identify the contiguous
+// tail that unlink will remove. Never reuse a hole, an unseen slot or a
+// node belonging to an effect. If a second scene plus headroom cannot fit,
+// keep the original list for the whole tick, as on a camera cut.
+static bool plan_redraw(uint32_t list,const Ranges& ranges,uint32_t from,uint32_t limit,
+                        uint32_t& pool_top,uint32_t& late){
+    constexpr unsigned stride=24,capacity=pool_size/stride,margin=1024;
+    const uint32_t base=pool_base;
+    late=0;
+    if(pool_top<base||pool_top>=base+pool_size||(pool_top-base)%stride)return false;
+    const unsigned used=(pool_top-base)/stride;
+    const bool crowded=2*used+margin>=capacity;
+    // Reusing storage requires unlink to be able to redirect every
+    // surviving link, including both parts of a retained node's pointer.
+    if(crowded&&!native_pose::writable_guest(pool_at,4))return false;
+    std::bitset<capacity> removable;
+    unsigned visited=0;
+    bool complete=false;
+    uint32_t at=list;
     for(unsigned n=0;n<0x20000&&at;++n){
-        if(at>=pool_base&&at<pool_base+pool_size){
+        if(at>=base&&at<base+pool_size){
+            if(at==list||at>=pool_top||(at-base)%stride||++visited>used)return false;
             const uint32_t prim=rd32(at);uint32_t tag=0;BYTE high=0;
-            if(!prim||!native_pose::fetch(prim,&tag,4)||!native_pose::fetch(at+0x16,&high,1))break;
-            if(prim>=from&&prim<limit&&prim>top)top=prim;
-            if((tag&0xffffff)==0xffffff)break;
+            if(!prim||!native_pose::fetch(prim,&tag,4)||!native_pose::fetch(at+0x16,&high,1))return false;
+            if(prim>=from&&prim<limit&&prim>late)late=prim;
+            if(crowded){
+                if(replaced(prim,ranges))removable[(at-base)/stride]=true;
+                else if(!native_pose::writable_guest(prim,4)||!native_pose::writable_guest(at+0x16,1))return false;
+            }
+            if((tag&0xffffff)==0xffffff){complete=true;break;}
             at=(uint32_t(high)<<24)|(tag&0xffffff);
         } else {
-            uint32_t next=0;if(!native_pose::fetch(at,&next,4))break;
-            if((next&0xffffff)==0xffffff)break;
+            uint32_t next=0;if(!native_pose::fetch(at,&next,4))return false;
+            if(crowded&&!native_pose::writable_guest(at,4))return false;
+            if((next&0xffffff)==0xffffff){complete=true;break;}
             at=next;
         }
     }
-    return top;
+    if(!complete)return false;
+    if(crowded){
+        unsigned start=used;
+        while(start&&removable[start-1])--start;
+        if(start+used+margin>=capacity)return false;
+        pool_top=base+start*stride;
+    }
+    return true;
 }
-static void render(void* cpu,uint32_t stack,uint32_t list,Generation& g,const Generation* p,float t,uint32_t pool_top,uint32_t& scratch_end){
+static void render(void* cpu,uint32_t stack,uint32_t list,Generation& g,const Generation* p,float t,uint32_t pool_top,uint32_t& scratch_end,Ranges& ranges){
     const double began=now();
     const uint32_t frame=rd32(frame_at),prim=rd32(prim_at),limit=rd32(prim_limit_at);
-    static std::vector<std::pair<uint32_t,uint32_t>> ranges;ranges=g.stage;
-    for(const Shot& s:g.shots)ranges.push_back({s.prim_begin,s.prim_end});
-    for(const Extra& e:g.extras)ranges.push_back({e.prim_begin,e.prim_end});
     if(scratch_end>g.prim_end)ranges.push_back({g.prim_end,scratch_end});
     stat_removed+=unlink(list,ranges);
+    if(scratch_end>g.prim_end)ranges.pop_back();
     wr32(pool_at,pool_top);
     wr32(frame_at,g.frame);wr32(prim_at,g.prim_end);wr32(prim_limit_at,g.prim_limit);
     redrawing=true;
@@ -550,6 +584,20 @@ static void __cdecl draw(void* cpu){
     // Without an earlier tick to come from (or across a camera cut) the tick
     // is simply shown for its whole length.
     if(!p)g=nullptr;
+    uint32_t pool_top=rd32(pool_at),scratch_end=0;
+    static Ranges ranges;
+    if(g){
+        ranges=g->stage;
+        for(const Shot& s:g->shots)ranges.push_back({s.prim_begin,s.prim_end});
+        for(const Extra& e:g->extras)ranges.push_back({e.prim_begin,e.prim_end});
+        uint32_t late=0;
+        if(!plan_redraw(list,ranges,g->prim_end,g->prim_end+0x40000,pool_top,late))g=nullptr;
+        else if(late){
+            // Leave room for the largest late primitive (0x34 bytes).
+            stat_late_span=std::max(stat_late_span,late-g->prim_end);
+            g->prim_end=(late+0x80)&~3u;++stat_late;
+        }
+    }
     live.clear();
     if(g){
         keep(camera_at,0x20);keep(sky_at,4);keep(stage_block,0xe0);
@@ -558,13 +606,6 @@ static void __cdecl draw(void* cpu){
             if(s.weapon){keep(s.weapon+0x24,0x20);keep(s.weapon_skeleton,s.weapon_bones.size());}
         }
         for(const Extra& e:g->extras)keep(e.skeleton,e.bones.size());
-    }
-    const uint32_t pool_top=rd32(pool_at);uint32_t scratch_end=0;
-    if(g){
-        // Whatever the engine added to this frame after its 3D pass must not
-        // be written over by the redraw. The largest primitive is 0x34 bytes.
-        const uint32_t late=highest(list,g->prim_end,g->prim_end+0x40000);
-        if(late){stat_late_span=std::max(stat_late_span,late-g->prim_end);g->prim_end=(late+0x80)&~3u;++stat_late;}
     }
     blending=g!=nullptr;
     // Since the last tick was drawn: the game's own step and the showing of its last frame.
@@ -580,7 +621,7 @@ static void __cdecl draw(void* cpu){
     for(int k=stride;k<=4;k+=stride){
         wait_frame(fast?45.:15.*shown);
         const double began=now();
-        if(g)render(cpu,entry-0x100,list,*g,p,k/4.f,pool_top,scratch_end);
+        if(g)render(cpu,entry-0x100,list,*g,p,k/4.f,pool_top,scratch_end,ranges);
         const double rendered=now();cost.redraw+=rendered-began;
         if(k==4)for(auto it=live.rbegin();it!=live.rend();++it)store(it->address,it->bytes.data(),it->bytes.size());
         if(g)list_primitives(list,g->prim_end,scratch_end);else listed_set=false;
