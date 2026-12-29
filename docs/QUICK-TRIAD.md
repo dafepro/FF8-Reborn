@@ -1,18 +1,18 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.7** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.7** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **HD animations** option under **Display** requires 60 FPS at normal speed.
 
 ## Field motion and menu fixes in v1.7.8-qt.7
 
-- **HD animations** blends each joint as one rotation during movement transitions, between animation frames and when a stride resumes. Different angle encodings of the same pose now produce the same joint orientation. Test by tapping forward briefly and releasing while in run mode.
-- **Widescreen field scrolling** keeps the fractional camera position when presenting the scene in supported Western editions at normal speed and 60 FPS. This runs independently of HD animations. Walk slowly across an area where the camera follows the player. The local report's Field camera line counts valid samples and frames with a visible correction. Camera bounds, player coordinates and collision results remain under game control.
+- The **HD animations** option blends each joint as one rotation during movement transitions, between animation frames and when a stride resumes. Different angle encodings of the same pose now produce the same joint orientation. Test by tapping forward briefly and releasing while in run mode.
+- **Widescreen field scrolling** keeps the fractional camera position when presenting the scene in supported Western editions at normal speed and 60 FPS. This runs independently of HD animations. Walk slowly across an area where the camera follows the player. In a local report, `Field camera` counts frames that tracked the player and frames that received a visible correction. Camera bounds, player coordinates and collision results remain under game control.
 - **Widescreen menus** keep the two parts of the play-time label together, anchor the selection hand at its native tip, and align the marked learning row with the other ability icons.
 
-The 3x speed booster still uses the original field timing. Fine stick headings, eased turns, joint blending and the camera correction resume when you switch back to normal speed at 60 FPS.
+At 3× speed, the game uses its original field timing. Returning to normal speed at 60 FPS restores widescreen camera correction. With **HD animations** enabled, fine stick control, eased turns and joint blending also resume.
 
 ## Short steps and NPC contact in v1.7.8-qt.6
 
-**HD animations** now blends from the pose visible on screen toward the current walk, run or idle pose. A quick tap and release no longer carries the first running frame's rotation into later frames.
+With **HD animations** enabled, each transition starts from the pose visible on screen and blends toward the current walk, run or idle pose. A quick tap and release no longer carries the first running frame's rotation into later frames.
 
 When following a moving NPC, a briefly blocked player can resume the same stride on the next successful step. This only affects the visible pose. The game still decides movement, collisions and when interactions start. Releasing the direction starts the normal stop blend. Staying blocked for more than eight ticks (about 133 ms) also lets the character settle into idle.
 
@@ -20,15 +20,15 @@ To check a scene, try a short tap from rest and hold forward behind a walking NP
 
 ## Field steering in v1.7.8-qt.5
 
-In **Reborn / Display**, enable **HD animations** and **60 FPS** with the game's **3x** speed off. In a town on a Western edition, walk or run in an open area and slowly circle the left stick. The player can steer through 256 headings. FFVIII still chooses when you start moving, your speed, room rotation and how you move along walls. This change applies to the controlled field character only.
+In **Reborn → Display**, enable **HD animations** and **60 FPS** with the game's **3×** speed off. In a town on a Western edition, walk or run in an open area and slowly circle the left stick. The player can steer through 256 headings. FFVIII still chooses when you start moving, your speed, room rotation and how you move along walls. This change applies to the controlled field character only.
 
-The mod uses the first connected XInput controller. Steam Input should send a left stick, as a D-pad or keyboard mapping only supplies eight directions. A stale or conflicting sample, active dialogue, locked facing or a missing hook keeps the game's direction. The keyboard and D-pad retain eight-way movement. With any of these controls the model turns through the shorter arc over four to six frames on abrupt changes of direction. This visual transition does not delay a reversal or change the facing used for interactions.
+The mod uses the first XInput controller with a recent reading. Steam Input should send a left stick, as a D-pad or keyboard mapping only supplies eight directions. A stale or conflicting sample, active dialogue, locked facing or a missing hook keeps the game's direction. The keyboard and D-pad retain eight-way movement. With any of these controls the model turns through the shorter arc over four to six frames on abrupt changes of direction. This visual transition does not delay a reversal or change the facing used for interactions.
 
 In a local bug report, check **Field turns**. An increasing count for `intermediate` means the stick supplied finer headings. The `blended` count measures eased poses, so it can increase with digital controls too.
 
 ## Town models and animation in v1.7.8-qt.4
 
-Both experiments start off. Open **Reborn → Display** during a playable field scene. Changes save immediately. Neither option adds a shortcut or alters a save file.
+Both options are off by default. Open **Reborn → Display** during a playable field scene. Changes save immediately. Neither option adds a shortcut or alters a save file.
 
 ### HD models
 
@@ -40,7 +40,7 @@ The characters share a limit of 12,288 input vertices per frame. After 2 ms of C
 
 ### HD animations
 
-Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable **HD animations**. Start walking from rest, release the controls, then repeat at a run. On supported Western editions, the field player eases into and out of the new limb pose over six ticks (100 ms). Movement, camera, collision, encounter timing and script clocks stay with the game. The blend uses changes in movement, controls and the current animation. Locked controls, active dialogue, shared clips and abrupt position changes cancel it.
+Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable **HD animations**. Start walking from rest, release the controls, then repeat at a run. On supported Western editions, the field player eases into and out of the new limb pose over six ticks (100 ms). The blend changes only the visible pose. The game still controls speed, collision, encounter timing and script clocks. The blend uses changes in movement, controls and the current animation. Locked controls, active dialogue, shared clips and abrupt position changes cancel it.
 
 ### Checking a scene
 
@@ -68,21 +68,21 @@ Reborn 1.7.8 keeps random encounters on the original game clock. Quick Triad ret
 
 For a slowdown on the world map, use the local bug report while travelling or check the `world timing` entries in `FF8_geometry.log`. Each mode has its own figures. At 60 FPS the budget is 16.67 ms. The p95 figure gives an upper bound on the time spent before the limiter in 95% of sampled ticks. The log counts gaps of 100 ms or more separately. Update, drawing and upload times can overlap. Sparse passes are draws that add a few HD tiles to a page. The `world timing` figures measure elapsed time on the game thread, including any driver waits.
 
-## Field animation speed in qt.10
+## Field animation speed in v1.7.6-qt.10
 
 At 60 FPS, switching between running, walking and standing still could gradually slow or freeze the animation while the character kept moving. The fix preserves each field actor's animation speed across those switches. It keeps scripted holds, changes to animation speed and movement distances intact.
 
 Local field reports now show the model's animation position and clip length alongside the script cursor. The `full_step` value is the animation rate per original tick. A `split` value of 1 means the reported `step` is one part of that rate at 60 FPS.
 
-## Widescreen battle entry in qt.9
+## Widescreen battle entry in v1.7.6-qt.9
 
 The flash and wipe into battle use the full widescreen picture. If Reborn cannot reconstruct a frame, it fills the width from the center of that frame, cropping the top and bottom as needed to preserve proportions. The sweep can resume on the next recognized frame. The original 4:3 setting and battle timing stay the same.
 
-## Widescreen menus in qt.8
+## Widescreen menus in v1.7.6-qt.8
 
 With **General menus** set to **Widescreen**, the main menu and its submenus use one fixed frame. Opening **Item → Rearrange**, moving the cursor or backing out keeps the panels at the same size. Edge labels move together to preserve letter spacing. The title, opening save screen and battle results retain their own framing.
 
-## Performance and stability in qt.7
+## Performance and stability in v1.7.6-qt.7
 
 With **60 FPS** selected, the world map aims for 60 and temporarily returns to full 30 Hz simulation steps if the machine consistently falls behind. The change happens between complete steps. It takes at least four overruns and an average below 55 FPS over 24 frames to switch. Recovery checks 36 frames of work before the limiter waits, so an isolated fast frame cannot immediately flip it back. A machine that cannot sustain 30 FPS can still slow down. Your saved setting stays at 60. Original, 30 FPS and the built-in 3× booster retain their own timing.
 
@@ -108,6 +108,8 @@ Widescreen terrain keeps its full width when the game rounds the drawing area by
 4. Choose **Save report** and press Enter or A. Use **Open folder** to see the result. **Cancel** discards the draft. Closing Reborn also clears any unsaved notes.
 
 Each report gets its own dated folder in `%LOCALAPPDATA%\FF8-Reborn\BugReports`. The UTF-8 file `report.txt` contains your notes, version, settings, scene, recent changes in framing and background state, and available field, animation and dialogue status. The history covers up to 180 frames or four seconds. The optional `scene.bmp` is a single game image up to 1920 × 1080. The optional `.ff8` file comes from the most recently modified regular save in a single Steam profile. The option is unavailable if the profile is ambiguous or the file is busy.
+
+When available, `Field camera before panel` shows the last field frame displayed before you opened Reborn. The `correction_px` values are the horizontal and vertical offsets in display pixels. A zero offset is normal on a stationary camera or a frame that lands on a whole pixel.
 
 The history includes the recent average frame rate, worst frame time and count of intervals above 20 ms even with the FPS counter hidden. The world map section shows `adaptive_30=1` during a temporary slowdown response. The game log records each switch and counts HD texture uploads and readbacks.
 
@@ -178,6 +180,10 @@ For example, **Elnoyle 7/10** above **Energy Crystal** means you need three more
 Changes save immediately to `FF8-Horizonte.ini` beside `FFVIII.exe`. Existing choices take priority. The following are the defaults. If editing by hand, close the game first and keep unrelated sections intact.
 
 ```ini
+[Display]
+HDModels=0
+HDAnimations=0
+
 [TripleTriad]
 QuickRewards=1
 ReuseHand=1
@@ -203,6 +209,6 @@ $tools = @{ GlewInclude = 'C:\deps\glew\include'; Zig = 'C:\tools\zig\zig.exe' }
 .\tests\quick-triad.ps1 @tools
 ```
 
-The build produces `dist/FF8-Reborn-Setup.exe` and `dist/FF8-Reborn-Deck-Setup`. The packaged copies add Quick Triad to their filenames for identification. The test script runs the gameplay, settings, controller, card transition and display tests for both renderer configurations. Use `-Platform windows` or `-Platform deck` to run just one. The Deck tests exercise the Proton-targeted DLL logic on Windows. They do not start SteamOS.
+The build produces `dist/FF8-Reborn-Setup.exe` and `dist/FF8-Reborn-Deck-Setup`. The packaged copies add Quick Triad to their filenames for identification. The test script covers gameplay, settings, controllers, card transitions, field models and animation, camera scrolling, menu layout and rendering on both build profiles. Use `-Platform windows` or `-Platform deck` to run just one. The Deck tests exercise the Proton-targeted DLL logic on Windows. They do not start SteamOS.
 
 For an in-game check, keep a separate save and compare inventory before and after One, Diff, All and a Direct trade with an outgoing card. Check that Memory stops at the final confirmation and that cancelling the menu allows manual picks. Confirm that Rematch starts one challenge and that Finish and Cancel leave you on the field. Try Draw on a partly stocked spell, then switch AP to 1× for a baseline. Compare the ability progress and EXP with a repeat battle at 2×.
