@@ -7,7 +7,7 @@
 >
 > En **F8 → Juego** puedes configurar ambos menús, recibir juntas las cartas ganadas, seguir una carta, extraer hasta 100 unidades de magia y ajustar los PH de los GF. Las seis funciones se activan de inicio, con Elnoyle como objetivo y los PH al doble. La velocidad 3× del juego es independiente.
 >
-> **v1.7.8-qt.3** integra Reborn 1.7.8 y [agiliza la carga de texturas HD, las comprobaciones del terreno y el renderizado de los combates](docs/QUICK-TRIAD.md#performance-in-v178-qt1). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
+> **v1.7.8-qt.4** integra Reborn 1.7.8 y [agiliza la carga de texturas HD, las comprobaciones del terreno y el renderizado de los combates](docs/QUICK-TRIAD.md#performance-in-v178-qt1). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
 
 **[Instalar Quick Triad en Windows o Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Read in English](README.md) · [Galería de capturas](docs/GALERIA.md)
 

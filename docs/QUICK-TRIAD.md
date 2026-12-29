@@ -1,6 +1,28 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.3** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.4** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Town models and animation in v1.7.8-qt.4
+
+Both experiments start off. Open **Reborn → Display** during a playable field scene. Changes save immediately. Neither option adds a shortcut or alters a save file.
+
+### HD models
+
+1. Install the HD texture pack if it is missing. The renderer uses its list of known materials even when texture upscaling is switched off.
+2. Stand where you can see the outfit you want. Select **HD models**. Use **Left / Right** to cycle through visible materials. The number shows your selection and the total available. Look for a temporary cyan tint while the row is selected.
+3. Move off the row to remove the tint. Return and press **A / Enter** to switch smoothing off or back on. The last material is remembered across rooms and game launches.
+
+The renderer subdivides matching curved triangles into four smaller ones and adjusts shared edges. It retains each original corner, follows the existing pose, and interpolates the existing texture coordinates. The effect is most visible on curved surfaces close to the camera. Open edges, hard creases and unsafe batches keep their original shape. It includes no replacement character files.
+
+The game supplies a texture identity at draw time. Another instance wearing exactly the same material can match too. A different costume or another texture on the same character can require a new selection. If the picker finds no compatible material, try a different view and use the local report to record the scene. Movies, battles and the world map use other drawing paths.
+
+### HD animations
+
+Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable **HD animations**. Start walking from rest, release the controls, then repeat at a run. On supported Western editions, the field player eases into and out of the new limb pose over six ticks (100 ms). Movement, camera, collision, encounter timing and script clocks stay with the game. The blend uses changes in movement, controls and the current animation. Locked controls, active dialogue, shared clips and abrupt position changes cancel it.
+
+### Checking a scene
+
+**Local bug report** records the number of recognized model draws, refinements, skipped batches, animation transitions and blended ticks. The session log includes `field HD models` and `field HD animations` entries. A selection tint only confirms the material match. Check the refinement counter to verify that the geometry actually changed. CPU refinement time excludes the GPU draw.
 
 ## World map in v1.7.8-qt.3
 
