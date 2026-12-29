@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("FF8 Reborn + Quick Triad Installer")]
 [assembly: AssemblyProduct("FF8 Reborn + Quick Triad")]
-[assembly: AssemblyVersion("1.7.6.0")]
+[assembly: AssemblyVersion("1.7.8.0")]
 
 internal static class Juego {
     internal const string Nombre = "FINAL FANTASY VIII Remastered";
@@ -68,6 +68,7 @@ internal static class Juego {
             case "62CFE0C0440169C087732D67C3075E0A2CDB4A295F14BC651A3656F950A57A6C": // Quick Triad aadafac
             case "0E6B262E59F6C1604BA45539CD77951DA8321FA04FD88A2818DA5D7921E13A80": // Quick Triad d651c9a
             case "8FEBAF8D6AC168CB0EA9D58A9851848D04EE8E8E0C18C2975464AC35751DD84A": // Quick Triad 2a44a85
+            case "F482856A17850004400B00A584CFB7CF711A538961A414A69E3687E39B79E5C1": // v1.7.7
             case "61877D10724C64C9909A3BBE1049383FD56370D287198E8B668043E50B434A33": // v1.7.6
             case "DA0D392ED89AD77ED4807223846FAA1237D64C3B54B92FB0C8739211EF4A8CA4": // v1.7.5
             case "8F8F134C7AB6AE78CE6E2E3D31513C516A8C868444E9F69616B36B569025B0D2": // v1.7.4

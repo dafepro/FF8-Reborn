@@ -15,7 +15,7 @@
 > **Versión 1.5: el motor del juego corre a 60 FPS.** FF8 Reborn ya no genera cuadros intermedios. Ahora hace que el propio motor de FINAL FANTASY VIII avance y dibuje 60 veces por segundo en ciudades, en el mapamundi y en las batallas. En busca de estabilidad, esta versión ofrece **Original**, **30 FPS** o **60 FPS**; pronto trabajaremos en una versión de 120 FPS. [Cómo funciona y por qué es mejor](#el-motor-a-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Quick Triad usa el renderizador de Reborn 1.7.6-deck.1. Si una escena va lenta a los 60 FPS predeterminados, elige 30 FPS. Antes de cambiar de versión, consulta [cómo se actualiza Quick Triad](docs/QUICK-TRIAD.md#updates).
+> **Steam Deck.** Quick Triad usa el renderizador de Reborn 1.7.8-deck.1. Si una escena va lenta a los 60 FPS predeterminados, elige 30 FPS. Antes de cambiar de versión, consulta [cómo se actualiza Quick Triad](docs/QUICK-TRIAD.md#updates).
 
 FF8 Reborn es un mod visual gratuito para **FINAL FANTASY VIII Remastered** de Steam. Hace que el motor del juego corra a 60 FPS en Windows y Steam Deck, sin generar cuadros, o te deja la cadencia original. También puedes ampliar la cámara de batallas y mapamundi y ajustar cómo se integran los modelos con los fondos prerenderizados. Todo se cambia desde el menú mientras juegas.
 
@@ -87,6 +87,21 @@ Estas vistas utilizan el renderizador actual del mod sobre una escena capturada 
 **Edición japonesa.** El motor a 60 funciona igual con `FFVIII_JP.dll` que con `FFVIII_EFIGS.dll` (inglés, español, francés, alemán e italiano). La interpolación de las versiones anteriores ya no forma parte del mod.
 
 **Límites conocidos.** En el PC de pruebas, la tormenta de Quezacotl (de 2 a 4 segundos) y la llegada de Doomtrain (unos 6 segundos) dibujan más de mil piezas por cuadro y se muestran a 30 cuadros por segundo; después vuelven a 60. Algunos efectos de invocaciones y magias están hechos para la imagen 4:3. En pantalla ancha, la ola y los rayos de luz de Sirena o el campo de hielo de Shiva terminan donde terminaba la imagen 4:3, igual que en versiones anteriores. Triple Triad conserva su tablero 4:3 entre barras laterales.
+
+## Novedades de la versión 1.7.8 (Windows) y 1.7.8-deck.1 (Steam Deck)
+
+- **Personajes en las ciudades.** A 60 FPS, los personajes que mueve una escena podían caminar y correr al doble de velocidad. Ahora van al ritmo original.
+- **Diálogos.** Una pulsación rápida del botón de confirmar podía ignorarse a 60 FPS. Ahora siempre cuenta.
+- **Viajes en tren.** El tren y la cámara daban saltos entre sí a 60 FPS. Ahora el viaje es fluido.
+- **Menús en panorámico.** La página ya no se mueve al cambiar el cursor de sitio.
+- **Arreglos menores.** El fondo HD mantiene su calidad mientras una escena se oscurece, y el terreno ya no desaparece en los bordes del mapamundi panorámico.
+
+Gracias a [dafepro](https://github.com/dafepro), autor de todos estos arreglos. En la edición japonesa, los de personajes y diálogos aún no están disponibles.
+
+## Novedades de la versión 1.7.7 (Windows) y 1.7.7-deck.1 (Steam Deck)
+
+- **Combates aleatorios.** A 60 FPS el juego sorteaba los combates el doble de veces de lo debido, así que salían demasiados en el mapamundi, las ciudades y las mazmorras. Ahora aparecen al ritmo original.
+- **Aviso cuando Steam deja el mod apagado (Windows).** En Steam, el mod solo funciona con la cuenta que compró el juego. Si la cuenta es otra, o Steam no responde, ahora lo dice en vez de quedarse apagado en silencio.
 
 ## Novedades de la versión 1.7.6 (Windows) y 1.7.6-deck.1 (Steam Deck)
 
@@ -232,7 +247,7 @@ La animación se grabó con la versión 1.4, que todavía ofrecía un objetivo d
 | **30 FPS** | El juego dibuja a su ritmo habitual, unos 30 FPS. | La lógica sigue a 15 pasos por segundo y el motor dibuja 30 cuadros por segundo con una pose intermedia. |
 | **60 FPS** (predeterminada en instalaciones nuevas) | El motor del juego corre a 60 pasos por segundo. | La lógica sigue a 15 pasos por segundo y el motor dibuja 60 cuadros por segundo con poses intermedias. |
 
-La Deck usa el mismo motor a 60 FPS que Windows. [Cómo funciona](#el-motor-a-60-fps). Las películas mantienen su cadencia original. La versión 1.7.6-deck.1 se probó con el renderizador de Deck en Windows; versiones 1.7 anteriores ya se han jugado en una Deck física. Si la consola no sostiene 60 FPS, por ejemplo con su límite en 40 FPS, el juego va más lento; en ese caso elige 30 FPS.
+La Deck usa el mismo motor a 60 FPS que Windows. [Cómo funciona](#el-motor-a-60-fps). Las películas mantienen su cadencia original. La versión 1.7.8-deck.1 se probó con el renderizador de Deck en Windows; versiones 1.7 anteriores ya se han jugado en una Deck física. Si la consola no sostiene 60 FPS, por ejemplo con su límite en 40 FPS, el juego va más lento; en ese caso elige 30 FPS.
 
 ### Instalar o actualizar en Steam Deck
 

@@ -15,7 +15,7 @@
 > **Version 1.5: the game engine runs at 60 FPS.** FF8 Reborn no longer generates in-between frames. It now makes FINAL FANTASY VIII's own engine advance and draw 60 times per second in towns, on the world map and in battle. For stability, this version offers **Original**, **30 FPS** or **60 FPS**; a 120 FPS version will follow. [How it works and why it is better](#the-engine-at-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.7.6-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
+> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.7.8-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
 
 FF8 Reborn is a free visual mod for **FINAL FANTASY VIII Remastered** on Steam. It runs the game engine itself at 60 FPS on Windows and Steam Deck, with no generated frames, or leaves the original frame rate. Widen the view in battle and on the world map, and tune the way character models blend into prerendered backgrounds. Change the settings while playing.
 
@@ -87,6 +87,21 @@ These previews use the current mod renderer over a captured game scene. See the 
 **Japanese edition.** The 60 FPS engine works the same with `FFVIII_JP.dll` as with `FFVIII_EFIGS.dll` (English, Spanish, French, German and Italian). The interpolation of the previous versions has been removed from the mod.
 
 **Known limits.** On the test PC, the storm of Quezacotl (2 to 4 seconds) and the arrival of Doomtrain (about 6 seconds) draw more than a thousand pieces per frame and are shown at 30 frames per second, then return to 60. Some summon and spell effects were made for the 4:3 picture. In widescreen, Siren's wave and light shafts or Shiva's field of ice end where the 4:3 picture ended, as in earlier versions. Triple Triad keeps its 4:3 board between side bars.
+
+## What is new in version 1.7.8 (Windows) and 1.7.8-deck.1 (Steam Deck)
+
+- **Characters in towns.** At 60 FPS, people moved by a scene could walk and run at twice their speed. They now move at the original pace.
+- **Dialogue.** A quick press of the confirm button could be ignored at 60 FPS. It now always counts.
+- **Train rides.** The train and the camera jumped against each other at 60 FPS. The ride is now smooth.
+- **Menus in widescreen.** The page no longer shifts when you move the cursor.
+- **Smaller fixes.** The HD background keeps its quality while a scene fades out, and terrain no longer disappears at the edges of the widescreen world map.
+
+Thanks to [dafepro](https://github.com/dafepro), who wrote all of these fixes. In the Japanese edition, the character and dialogue fixes are not available yet.
+
+## What is new in version 1.7.7 (Windows) and 1.7.7-deck.1 (Steam Deck)
+
+- **Random battles.** At 60 FPS the game checked for a random battle twice as often as it should, so there were too many of them on the world map, in towns and in dungeons. They now appear at the original rate.
+- **A message when Steam keeps the mod off (Windows).** On Steam the mod only works with the account that bought the game. If the account is another one, or Steam does not respond, it now says so instead of staying off silently.
 
 ## What is new in version 1.7.6 (Windows) and 1.7.6-deck.1 (Steam Deck)
 
@@ -232,7 +247,7 @@ The animation was recorded with version 1.4, which still offered a 120 FPS targe
 | **30 FPS** | The game draws at its native pace, around 30 FPS. | Logic stays at 15 ticks per second and the engine draws 30 frames per second with one in-between pose. |
 | **60 FPS** (default on a new install) | The game engine runs at 60 ticks per second. | Logic stays at 15 ticks per second and the engine draws 60 frames per second with in-between poses. |
 
-The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-60-fps). Movies keep their native timing. Version 1.7.6-deck.1 was tested with the Deck renderer on Windows; earlier 1.7 versions have been played on a physical Deck. If the console cannot hold 60 FPS, for example with its limit set to 40 FPS, the game runs slower; choose 30 FPS in that case.
+The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-60-fps). Movies keep their native timing. Version 1.7.8-deck.1 was tested with the Deck renderer on Windows; earlier 1.7 versions have been played on a physical Deck. If the console cannot hold 60 FPS, for example with its limit set to 40 FPS, the game runs slower; choose 30 FPS in that case.
 
 ### Install or update on Steam Deck
 
