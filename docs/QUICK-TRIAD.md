@@ -1,6 +1,16 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.6-qt.10** combines Reborn 1.7.6 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.1** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Performance in v1.7.8-qt.1
+
+Reborn 1.7.8 keeps random encounters on the original game clock. Quick Triad retains the later field animation, widescreen menu and battle wipe fixes described below.
+
+* **Field transitions** read neighboring HD tiles together and keep four recent room images in memory. The texture loader also checks up to eight recent source pages so it can reuse identical pixels across uploads. Together the extra buffers use about 4 MiB.
+* **World travel** checks projected terrain in pairs and reuses memory region information within each frame. The 60 FPS option can still switch to 30 when frames consistently run long and recover automatically. The game handles its own 3× speed.
+* **Battles** check the first 30 frames synchronously. Once the scene is stable, the renderer starts its periodic comparison up to three frames early. If the driver cannot finish in time, the renderer checks the current frame synchronously.
+
+For a slowdown on the world map, use the local bug report while travelling or check the `world timing` entries in `FF8_geometry.log`. Each mode has its own figures. At 60 FPS the budget is 16.67 ms. The p95 figure gives an upper bound on the time spent before the limiter in 95% of sampled ticks. The log counts gaps of 100 ms or more separately. Update, drawing and upload times can overlap. Sparse passes are draws that add a few HD tiles to a page. All timings measure elapsed time on the game thread, including any driver waits.
 
 ## Field animation speed in qt.10
 
