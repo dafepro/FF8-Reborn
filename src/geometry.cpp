@@ -146,7 +146,8 @@ void DisplaySettings::load(const wchar_t* path){
     ap_multiplier=ap==2||ap==4?ap:1;
     hd_textures=GetPrivateProfileIntW(L"Display",L"HDTextures",1,path)!=0;
     hd_backgrounds=GetPrivateProfileIntW(L"Display",L"HDBackgrounds",1,path)!=0;
-    hd_animations=GetPrivateProfileIntW(L"Display",L"HDAnimations",0,path)==1;
+    const int smooth=GetPrivateProfileIntW(L"Display",L"SmoothFieldAnimations",0,path);
+    hd_animations=GetPrivateProfileIntW(L"Display",L"HDAnimations",smooth,path)==1;
     fps_counter=std::clamp(int(GetPrivateProfileIntW(L"Display",L"FPSCounter",0,path)),0,3);
     const int scale=std::clamp(int(GetPrivateProfileIntW(L"Menu",L"ScalePercent",100,path)),min_menu_scale,max_menu_scale);
     menu_scale=((scale+menu_scale_step/2)/menu_scale_step)*menu_scale_step;

@@ -147,6 +147,8 @@ static void timer_label(int w,int h){
     separated();
 }
 static void learn_list(int w,int h){
+    // As in the game, every row sits three depth steps behind the previous one.
+    auto at_row=[](Op& op,int row){for(auto& v:op.vertices)v.p[2]=.0015f+row*3*(.0005f/31);};
     Frame f;f.w=w;f.h=h;f.mode=6;
     // Hidden Next LEVEL digits overlap the fingertip at the sixth row.
     f.ops={sprite(254,284,16,18)};
@@ -154,6 +156,7 @@ static void learn_list(int w,int h){
     for(int i=0;i<10;++i){
         auto icon=sprite(272,144+26*i,20,22);
         icon.state.scissor_on=true;icon.state.scissor[2]=640;icon.state.scissor[3]=340;
+        at_row(icon,i);
         f.ops.push_back(icon);
     }
     auto marker=sprite(252,144,16,24);marker.state=f.ops[1].state;
@@ -168,7 +171,7 @@ static void learn_list(int w,int h){
     for(int row=0;row<10;++row){
         const float top=144+26*row;
         f.ops.back()=sprite(222,top-4,40,32,true);
-        f.ops[11]=sprite(252,top,16,24);f.ops[11].state=f.ops[1].state;
+        f.ops[11]=sprite(252,top,16,24);f.ops[11].state=f.ops[1].state;at_row(f.ops[11],row);
         const WideView view(f,true);
         check_tip(view);
         const auto first=placed(view,f.ops[1]);
@@ -230,5 +233,5 @@ int main(){
         verify(1280,800);verify(1920,1080);verify(2560,1080);
         submenus(1440,1000);submenus(1429,1000);submenus(1360,1000);submenus(1280,960);
     }
-    std::puts("Menu bounds, help text, selector placement and list clipping OK");
+    std::puts("Submenu fit, timer tiles, list columns, cursor, save prompt and clipping OK");
 }

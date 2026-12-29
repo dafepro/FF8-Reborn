@@ -5,7 +5,8 @@ namespace field_motion {
 static bool can_sample(){
     return active()&&stage==3&&efigs()&&!retro_panel::is_open()&&!quick_rematch::capturing();
 }
-static bool animations_enabled(){return display_settings.hd_animations&&can_sample();}
+// A fixed diagnostic stage bypasses the normal 3x limiter handoff.
+static bool animations_enabled(){return display_settings.hd_animations&&!fixed&&can_sample();}
 // EFIGS 28E6D0..28E74F initializes the player's three clip selectors,
 // normally 0, 1 and 2. Some fields or characters use different IDs.
 enum class Clip : uint8_t { unknown, idle, walk, run, other };

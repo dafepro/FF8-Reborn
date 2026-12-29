@@ -121,6 +121,7 @@ int main(){
     rate::field=false;assert(check()==0);rate::field=true;
     panel::open=true;assert(check()==0);panel::open=false;
     rate::select(30);assert(check()==0);rate::select(60);
+    rate::fixed=true;assert(check()==0);rate::fixed=false;
     rate::lent=true;rate::apply();assert(check()==0);rate::lent=false;rate::apply();
     engine_layout=&engine_layouts[1];assert(check()==0);engine_layout=&engine_layouts[0];
     assert(check()==243);

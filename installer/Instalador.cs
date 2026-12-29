@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("FF8 Reborn + Quick Triad Installer")]
 [assembly: AssemblyProduct("FF8 Reborn + Quick Triad")]
-[assembly: AssemblyVersion("1.7.8.0")]
+[assembly: AssemblyVersion("1.7.9.0")]
 
 internal static class Juego {
     internal const string Nombre = "FINAL FANTASY VIII Remastered";

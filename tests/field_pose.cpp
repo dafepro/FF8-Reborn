@@ -254,6 +254,13 @@ static void pose_capacity(){
     assert(patches.count<32&&cell<int16_t>(first)==0);
     second.writable=true;patches.restore();
     assert(mem::fetch(first,after.data(),total)&&before==after);
+    // The second model starts on the first model's last joint. Its backup
+    // now includes the first blend, which must also be undone.
+    cell<uint32_t>(0x16000+0x80+8)=first+frame-4;
+    rate::blend_keyframes(rate::world_models,patches);
+    assert(patches.count==32&&patches.entries[1].bytes[0]==20);
+    patches.restore();
+    assert(mem::fetch(first,after.data(),total)&&before==after);
 }
 int main(){
     mem::guest_page_table=pages;

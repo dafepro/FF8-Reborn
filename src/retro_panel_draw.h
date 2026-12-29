@@ -250,7 +250,7 @@ static void draw_display(Canvas& c,int selected,retro_panel::UpdateState update,
                   menu_locale::text(wide&&spread?L"Widescreen":L"Original (4:3)"),display_width-9,wide?ink:muted,wide?ink:muted);
     }
     draw_textures(c,selected,texture_view(),rows);
-    row_label(c,HDAnimations,selected,rows.y(HDAnimations),display_row,menu_locale::text(L"HD animations"),
+    row_label(c,HDAnimations,selected,rows.y(HDAnimations),display_row,menu_locale::text(L"Smooth Field Animations"),
               gameplay_available()?menu_locale::text(display_settings.hd_animations?L"On":L"Off"):L"—",display_width-9,
               gameplay_available()?ink:muted,gameplay_available()?ink:muted);
     draw_update(c,selected,update,meter,available,rows);
@@ -390,7 +390,7 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
         );
     if(selected==HDAnimations){
         if(!gameplay_available())return menu_locale::text(L"Requires the Western game engine.");
-        return menu_locale::text(L"Smooth starts, stops and turns at 60 FPS and normal speed.");
+        return menu_locale::text(L"Smooth movement and analog steering at 60 FPS and normal speed.");
     }
     if(selected==Textures)return texture_help(texture_view());
     if(selected==Backgrounds)return menu_locale::text(L"Sharper pre-rendered backgrounds. They come with the HD textures download.");

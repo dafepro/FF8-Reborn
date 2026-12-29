@@ -266,8 +266,11 @@ struct PosePatches {
     Patch entries[32];
     unsigned count=0;
     void restore(){
-        for(unsigned i=0;i<count;++i)store(entries[i].address,entries[i].bytes,entries[i].size);
-        count=0;
+        // A later backup can contain an earlier edit if two clips overlap.
+        while(count){
+            const auto& p=entries[--count];
+            store(p.address,p.bytes,p.size);
+        }
     }
 };
 static unsigned script_halves=0;
@@ -322,7 +325,7 @@ static void blend_limb_angles(BYTE* mix,const BYTE* a,const BYTE* b,unsigned bon
 #include "hd_locomotion.h"
 #include "field_turn_pose.h"
 static void blend_keyframes(uint32_t table,PosePatches& patches,const hd_locomotion::Sample* player=nullptr){
-    for(unsigned i=0;i<32;++i){
+    for(unsigned i=0;i<32&&patches.count<std::size(patches.entries);++i){
         uint32_t model=0;BYTE m[0x80];
         if(!native_pose::fetch(table+4*i,&model,4)||!model||!native_pose::fetch(model,m,sizeof(m)))continue;
         const uint16_t position=*(uint16_t*)(m+0x52),length=*(uint16_t*)(m+0xc),bones=*(uint16_t*)(m+0xe);

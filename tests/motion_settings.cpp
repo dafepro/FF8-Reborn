@@ -61,6 +61,11 @@ int main(){
     key(VK_RETURN);assert(!choosing_section&&selected()==Aspect);
     key(VK_DOWN);key(VK_UP);assert(selected()==Aspect);
     assert(!display_settings.hd_animations);
+    // Import Reborn's setting until Quick Triad has saved its own choice.
+    assert(number(path,L"Display",L"SmoothFieldAnimations",1));
+    read();assert(display_settings.hd_animations);
+    assert(number(path,L"Display",L"HDAnimations",0));
+    read();assert(!display_settings.hd_animations);
     const bool textures=display_settings.hd_textures,backgrounds=display_settings.hd_backgrounds;
     go(Backgrounds);tap(XINPUT_GAMEPAD_DPAD_DOWN);assert(selected()==HDAnimations);
     key(VK_RIGHT);
