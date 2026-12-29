@@ -129,6 +129,7 @@ static std::string snapshot(){
     if(mode==2)line(out,"World vehicle=%d train_interpolation=%d rail=%u blends=%u cuts=%u adaptive_30=%d",
         int(rate::vehicle_id),rate::train::enabled&&!rate::world_pacing.reduced,unsigned(rate::train::cars.route),
         rate::train::blends,rate::train::cuts,rate::world_pacing.reduced);
+    if(mode==2)world_cost.describe([&](const char* timing){out+=timing;});
     if(!available||(mode!=1&&!(mode==0&&f.layout()==1))||f.field_movie||f.opening!=Frame::Opening::none)return out;
     uint16_t live=0,from=0;
     uint32_t phase=0;

@@ -615,6 +615,7 @@ static void tilt_rate(bool halved){
     log(halved?"world camera: tilt at the game's own speed while the engine runs at 60\n":"world camera: tilt steps as the game has them\n");
 }
 static void __cdecl world_update(void* cpu){
+    WorldFrameCost::Timer timed(world_cost.tick.update);
     const int effective=world_stage_now();
     tilt_rate(effective>=2);
     if(effective<2){
@@ -646,17 +647,20 @@ static void (__cdecl *world_limiter_original)(void*);
 static void (__cdecl *battle_limiter_original)(void*);
 static void (__cdecl *world_clock_original)(void*);
 static void (__cdecl *battle_clock_original[3])(void*);
+static bool lent=false;
 static void __cdecl world_limiter(void* cpu){
     const int effective=world_stage_now();
     enter(world_loop,effective?2:1);++world_ticks;
+    const double arrived=now();
     if(!effective&&!world_pacing.reduced){
         world_limiter_original(cpu);
+        world_cost.finish(lent?WorldFrameCost::boost:WorldFrameCost::native,arrived,now());
         deadline=last_tick=paced_at=0;
         phase=sub=0;
         return;
     }
-    const double arrived=now();
     pace(cpu,world_pacing.reduced?30.:60.);
+    world_cost.finish(world_pacing.reduced?WorldFrameCost::recovery:WorldFrameCost::full,arrived,last_tick);
     if(!fixed&&world_stage==2)world_pacing.sample(arrived,last_tick);
 }
 #include "engine_battle.h"
@@ -831,7 +835,6 @@ static bool install(){
 // map and in battle; 30 leaves the field and the world map to the game, which runs them at 30
 // already, and shows each tick of a battle in two frames; Original leaves every loop to the game. A marker file
 // FF8_geometry_engine60.enabled ("stage world battle [test]") fixes the stages for testing.
-static bool lent=false;
 static void apply(){
     const bool full=rate==60&&!lent;
     if(!full)world_pacing={};
@@ -877,6 +880,7 @@ static void load(){
 static void tick(int mode,double time){
     if(!test||!engine)return;
     if(mode!=2){
+        world_cost.leave();
         world_pacing={};world_frames_held=0;
         if(loop==world_loop){loop=no_loop;phase=sub=0;train::ready=false;}
     }

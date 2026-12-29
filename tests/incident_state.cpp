@@ -86,7 +86,10 @@ int main(){
     assert(has("Scene menu")&&!has("Field live")&&!has("window=")&&!has("actor="));
     current.mode=2;rate::vehicle_id=20;rate::train_ride=true;rate::world_stage=2;
     rate::train::enabled=true;rate::train::cars.route=4;rate::train::blends=16;
+    world_cost.finish(WorldFrameCost::full,1,1);
+    world_cost.finish(WorldFrameCost::full,1.0101,1.0167);
     report=incident_state::snapshot();
+    assert(has("world timing 60 | 1 ticks")&&has("p95 <=10.25")&&world_cost.windows[WorldFrameCost::full].count==1);
     assert(has("World vehicle=20 train_interpolation=1 rail=4 blends=16 cuts=0")&&has("world_stage=2")&&!has("actor="));
     rate::world_pacing.reduced=true;
     report=incident_state::snapshot();

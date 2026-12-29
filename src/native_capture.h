@@ -136,8 +136,9 @@ static bool terrain_count(uint32_t address,uint32_t& count){
     if(!readable(ptr,4))return false;
     memcpy(&count,ptr,4);return true;
 }
-// Adjacent guest pages often share one writable host allocation. Reuse its
-// bounds only while walking the result of a single projector invocation.
+// The same output buffer is projected many times in one frame. Consult
+// the frame's region cache for permissions but re-read each guest mapping:
+// the engine can point the next batch at different host pages.
 static int16_t* terrain_points(uint32_t address,size_t size,ReadableRegion& writable){
     if(!terrain_page_table)return static_cast<int16_t*>(writable_guest(address,size));
     const uintptr_t page=terrain_page_table[address>>12];
@@ -145,8 +146,8 @@ static int16_t* terrain_points(uint32_t address,size_t size,ReadableRegion& writ
     if(!page||ptr<page||end<=ptr)return nullptr;
     if(ptr<writable.begin||end>writable.end){
         MEMORY_BASIC_INFORMATION info{};
-        if(!VirtualQuery(reinterpret_cast<const void*>(ptr),&info,sizeof(info))||
-           info.State!=MEM_COMMIT||!takes_writes(info))return nullptr;
+        if(!memory_region(ptr,info)||info.State!=MEM_COMMIT||
+           (info.Protect&PAGE_GUARD)||!takes_writes(info))return nullptr;
         writable.begin=reinterpret_cast<uintptr_t>(info.BaseAddress);
         writable.end=writable.begin+info.RegionSize;
         if(end>writable.end)return nullptr;
@@ -162,6 +163,28 @@ static int16_t terrain_visibility(int16_t flags,int x,int y,int margin,int verti
     if((y<0&&y>=-vertical_guard)||(y>=1792&&y<1792+vertical_guard))flags|=2;
     return flags;
 }
+static void widen_terrain(int16_t* point,uint32_t count,int margin,int guard){
+#if defined(__SSE2__)
+    // Two packed (x,y,depth,flags) records. Each axis contributes a bit
+    // only inside the extended interval but outside the original interval.
+    const auto first=_mm_setr_epi16(-margin-1,-guard-1,0,0,-margin-1,-guard-1,0,0);
+    const auto last=_mm_setr_epi16(2560+margin,1792+guard,0,0,2560+margin,1792+guard,0,0);
+    const auto limit=_mm_setr_epi16(2559,1791,0,0,2559,1791,0,0);
+    const auto weights=_mm_setr_epi16(-1,-2,0,0,-1,-2,0,0);
+    for(;count>=2;count-=2,point+=8){
+        const auto v=_mm_loadu_si128(reinterpret_cast<const __m128i*>(point));
+        const auto valid=_mm_cmpeq_epi16(_mm_and_si128(v,_mm_set1_epi16(0x104)),_mm_set1_epi16(4));
+        const auto inside=_mm_and_si128(_mm_cmpgt_epi16(v,first),_mm_cmpgt_epi16(last,v));
+        const auto outside=_mm_or_si128(_mm_cmpgt_epi16(v,limit),_mm_cmpgt_epi16(_mm_setzero_si128(),v));
+        // True lanes are -1. Multiply by the negative bit weights, add
+        // each pair and move the sum into the flags word of its own record.
+        const auto bits=_mm_slli_epi64(_mm_madd_epi16(_mm_and_si128(inside,outside),weights),48);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(point),_mm_or_si128(v,_mm_and_si128(bits,valid)));
+    }
+#endif
+    for(;count;--count,point+=4)
+        point[3]=terrain_visibility(point[3],point[0],point[1],margin,guard);
+}
 static void __cdecl world_projected(void*cpu){
     uint32_t sp=0,count=0;memcpy(&sp,(BYTE*)cpu+0x2c,4);
     bool valid=enabled&&wide_picture()&&sp<=UINT32_MAX-8&&
@@ -176,8 +199,7 @@ static void __cdecl world_projected(void*cpu){
         const uint32_t n=std::min(count-i,(4096u-(addr&4095u))/8u);
         auto point=deck_renderer?terrain_points(addr,8*n,writable):(int16_t*)writable_guest(addr,8*n);
         if(!point||!n)break;
-        for(uint32_t j=0;j<n;j++,point+=4)
-            point[3]=terrain_visibility(point[3],point[0],point[1],margin,guard);
+        widen_terrain(point,n,margin,guard);
         i+=n;
     }
 }

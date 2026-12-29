@@ -49,8 +49,11 @@ static void pages(GLuint fbo,GLuint source,GLuint target,std::vector<BYTE> page)
     const auto upload=[&]{
         tex_image_hook(GL_TEXTURE_2D,0,GL_RGBA8,256,256,0,GL_BGRA,GL_UNSIGNED_BYTE,padded.data());
     };
-    upload();const auto saved=td::hd_last.at(source);upload();
-    assert(td::hd_last.at(source)==saved&&*saved==page);
+    upload();const auto saved=td::hd_last.at(source).bytes;
+    const auto repeats=world_cost.tick.repeats;
+    padded[256*4]^=1;upload(); // padding is not part of the image
+    assert(td::hd_last.at(source).bytes==saved&&*saved==page);
+    assert(world_cost.tick.repeats==repeats+1&&td::hd_last.at(source).content==key);
     pBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
     pFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
     pUseProgram(td::hd_filter_program);glViewport(0,0,512,512);
@@ -60,9 +63,14 @@ static void pages(GLuint fbo,GLuint source,GLuint target,std::vector<BYTE> page)
     check(td::hd_cache.at(key).texture,td::HD,page[0]);
     glBindTexture(GL_TEXTURE_2D,source);
     padded[0]=BYTE(page[0]+1);upload();
-    assert(td::hd_last.at(source)!=saved&&td::hd_last.at(source)->front()==padded[0]);
+    assert(td::hd_last.at(source).bytes!=saved&&td::hd_last.at(source).bytes->front()==padded[0]);
+    assert(td::hd_last.at(source).content!=key);
     assert(*td::hd_pairs.at(target).page==page);
     assert(!td::hd_uploaded_page(source,key));
+    const auto interleaved=world_cost.tick.interleaved;
+    padded[0]=page[0];upload();
+    assert(world_cost.tick.interleaved==interleaved+1&&td::hd_last.at(source).bytes==saved);
+    padded[0]++;upload();
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
     // A partial write invalidates the snapshot. A one-off fallback read must
     // preserve the game's pack state and obtain the current pixels.
@@ -75,6 +83,20 @@ static void pages(GLuint fbo,GLuint source,GLuint target,std::vector<BYTE> page)
     glGetIntegerv(GL_PACK_SKIP_ROWS,&rows);glGetIntegerv(GL_PACK_SKIP_PIXELS,&pixels);
     assert(rows==3&&pixels==2&&td::hd_readbacks==before+1&&td::hd_known.at(source)==&info);
     glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+    upload();
+    td::hd_known.clear();td::hd_seen.clear();
+    const unsigned analysed=td::hd_analysed;
+    upload();
+    assert(td::hd_analysed==analysed+1&&td::hd_known.at(source)->content==td::hd_content(padded.data(),256*4));
+    padded[256*256*4-1]^=1;upload();
+    assert(td::hd_last.at(source).bytes->back()==padded[256*256*4-1]);
+    assert(td::hd_last.at(source).content==td::hd_content(padded.data(),256*4));
+    // Force hint collisions and wrap the ring with an outstanding snapshot.
+    for(int i=0;i<21;++i){
+        padded[127*1024+11]=BYTE(i);upload();
+        assert(!memcmp(td::hd_last.at(source).bytes->data(),padded.data(),256*256*4));
+    }
+    assert(*saved==page);
     pUseProgram(0);pBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
     assert(glGetError()==GL_NO_ERROR);
 }

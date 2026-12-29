@@ -39,6 +39,14 @@ static void run(int pasted,bool partial,int alpha){
     reference(expected.data(),partial);
     const auto assemble=[&]{assert(td::hd_assemble(page.data(),tiles,actual.data(),partial?dirty:nullptr));};
     assemble();assert(actual==expected);
+    if(pasted==256&&!partial&&alpha==255){
+        // The individual texture path decodes the same tile at a tight stride.
+        constexpr int side=td::HT*td::HS;
+        Bytes tile(side*side*4,77);
+        td::hd_decode_tile<false>(pack.data(),tile.data(),side,255);
+        for(int y=0;y<side;++y)
+            assert(!memcmp(tile.data()+y*side*4,expected.data()+y*td::HD*4,side*4));
+    }
 #ifdef HD_BENCHMARK
     double runs[11];
     for(double& ms:runs){
@@ -52,11 +60,17 @@ static void run(int pasted,bool partial,int alpha){
 }
 int main(){
     for(auto& byte:pack)byte=next_byte();
+    // Exercise all 256 selector patterns with boundary and rounded endpoints.
+    for(unsigned i=0;i<256;++i){
+        BYTE block[10]={0,255,4,255,1,3,BYTE(i),BYTE(~i),0xe4,0x1b};
+        memcpy(pack.data()+10*i,block,sizeof(block));
+    }
     td::hd_file=CreateFileA("hd-test-tiles.tmp",GENERIC_READ|GENERIC_WRITE,0,nullptr,CREATE_NEW,
                              FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
     DWORD written=0;assert(td::hd_file!=INVALID_HANDLE_VALUE);
     assert(WriteFile(td::hd_file,pack.data(),DWORD(pack.size()),&written,nullptr)&&written==pack.size());
     run(20,false,-1);run(20,false,255);run(0,false,0);run(256,false,255);run(256,false,-1);run(20,true,-1);
+    run(256,false,0);run(256,false,127);run(256,true,127);run(256,true,-1);
     CloseHandle(td::hd_file);
-    puts("HD pages match the scalar reference for all six cases.");
+    puts("HD pages and individual tiles match the scalar reference.");
 }
