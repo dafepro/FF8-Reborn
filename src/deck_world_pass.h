@@ -6,11 +6,11 @@ static int game_mode();
 struct DeckWorldPass {
     std::unique_ptr<WideView> view;
     int selector=-1;
-    unsigned draws=0;
+    unsigned draws=0,projection_only=0;
     ReadableRegion indices_region,position_region;
     double setup_seconds=0,wait_credit=0;
     bool checked=false,active=false,scene=false,output=false,failed=false;
-    void begin(){checked=active=scene=output=failed=false;draws=0;setup_seconds=wait_credit=0;indices_region=position_region={};world_state::state={};world_state::tracking=false;}
+    void begin(){checked=active=scene=output=failed=false;draws=projection_only=0;setup_seconds=wait_credit=0;indices_region=position_region={};world_state::state={};world_state::tracking=false;}
 };
 static DeckWorldPass deck_world;
 // Inspect the same enabled client position array and the same indices the
@@ -29,7 +29,11 @@ struct WorldPositions {
             if(live.position_enabled<0)live.position_enabled=glIsEnabled(GL_VERTEX_ARRAY);
             if(!live.position_enabled||live.position_binding!=0)return false;
             pos=live.position;
-        }else pos=array(GL_VERTEX_ARRAY,GL_VERTEX_ARRAY_POINTER,GL_VERTEX_ARRAY_SIZE,GL_VERTEX_ARRAY_TYPE,GL_VERTEX_ARRAY_STRIDE,GL_VERTEX_ARRAY_BUFFER_BINDING);
+        }else{
+            const auto raw=query_array(GL_VERTEX_ARRAY,GL_VERTEX_ARRAY_POINTER,GL_VERTEX_ARRAY_SIZE,GL_VERTEX_ARRAY_TYPE,GL_VERTEX_ARRAY_STRIDE,GL_VERTEX_ARRAY_BUFFER_BINDING,false);
+            if(raw.binding||raw.size!=4||raw.type!=GL_FLOAT||raw.stride<0||raw.stride>=4096)return false;
+            pos=checked_array(raw);
+        }
         if(!pos.enabled||!pos.p||pos.size!=4||pos.type!=GL_FLOAT)return false;
         if(!world_state::cached_buffers||live.element_binding<0)glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&live.element_binding);
         index_size=type==GL_UNSIGNED_SHORT?2:type==GL_UNSIGNED_INT?4:type==GL_UNSIGNED_BYTE?1:0;
@@ -98,17 +102,26 @@ static void draw_world_geometry(const WideView& view,GLenum mode,GLsizei count,G
     const Vertex* edited=nullptr;
     static std::vector<Vertex> layer;
     GLsizei edited_count=count;
+    // A valid scene projection is sufficient to widen the original GL draw.
+    // CPU-readable vertices are only needed to shift the inset map, extend
+    // clouds or expand fades. A missing array must not narrow one terrain
+    // batch while its neighbours still use the widescreen camera.
     const bool quads=mode==GL_TRIANGLES&&count>=6&&count%6==0;
-    if(mode==GL_TRIANGLES&&(quads||view.map_target)){
-        demand(count>0&&unsigned(count)<=MAX_VERTICES,"world batch too large");
+    auto inspect_layer=[&](){
+        if(unsigned(count)>MAX_VERTICES)return false;
         WorldPositions pos;
-        demand(pos.open(count,type,indices),"world position format unavailable");
+        if(!pos.open(count,type,indices))return false;
         Vertex first{};pos.get(0,first.p);
         if(view.map_target&&WideView::map_layer(first)){
             GLint texture=0;
             pGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&texture);
-            op.target=GLuint(texture);op.vertices.resize(count);
-            for(int i=0;i<count;++i)pos.get(i,op.vertices[i].p);
+            if(GLuint(texture)==view.map_target){
+                op.vertices.resize(count);
+                for(int i=0;i<count;++i)pos.get(i,op.vertices[i].p);
+                op.target=GLuint(texture);
+                if(view.world_map_draw(op))return true;
+                op.vertices.clear();
+            }
         }
         const bool clouds=quads&&std::abs(first.p[3]-1.f/4095)<1e-7f;
         s.blend=quads&&world_state::cap_enabled(GL_BLEND);
@@ -128,11 +141,24 @@ static void draw_world_geometry(const WideView& view,GLenum mode,GLsizei count,G
                  (count==12&&b.t<=24&&b.b>=456))){possible_overlay=true;break;}
         }
         if(clouds||possible_overlay){
-            unsigned inputs=127;s=get_state(nullptr,false,&inputs,true);
-            read_draw_vertices(op,inputs,count,type,indices);
-            const Vertex* base=op.vertices.data();
-            auto result=view.screen_layers(op,base,layer,edited_count);
+            // Preserve the live projection and clip above even if a secondary
+            // colour or UV array cannot be read.
+            Op overlay;overlay.target=framebuffer;overlay.mode=mode;
+            unsigned inputs=127;overlay.state=get_state(nullptr,false,&inputs,true);
+            read_draw_vertices(overlay,inputs,count,type,indices);
+            const Vertex* base=overlay.vertices.data();
+            auto result=view.screen_layers(overlay,base,layer,edited_count);
             if(result!=base)edited=result;
+        }
+        return true;
+    };
+    if(count>0&&mode==GL_TRIANGLES&&(quads||view.map_target)){
+        bool inspected=false;
+        try{inspected=inspect_layer();}
+        catch(const std::exception&){/* Continue with the original vertex stream. */}
+        if(!inspected){
+            ++deck_world.projection_only;
+            op.vertices.clear();op.target=framebuffer;
         }
     }
     const GLint matrix_mode=world_state::matrix_mode();

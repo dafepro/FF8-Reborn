@@ -5,6 +5,8 @@ struct WorldFrameCost {
     enum Mode {full,recovery,boost,native,modes};
     struct Tick {
         double draw=0,upload=0,update=0,sparse=0;
+        double update_cpu=0,update_draw=0,update_upload=0,texture_ops=0,update_ops=0;
+        unsigned updates=0,cpu_samples=0;
         unsigned pages=0,repeats=0,interleaved=0,patches=0;
     } tick;
     struct Timer {
@@ -12,6 +14,22 @@ struct WorldFrameCost {
         double begin;
         explicit Timer(double& seconds);
         ~Timer(){if(begin)total+=now()-begin;}
+    };
+    // Only charge graphics calls actually nested in world_update to it.
+    // Other calls (e.g. overlays and swaps) still appear in the tick totals.
+    struct Update {
+        Tick& tick;
+        double begin,cpu,draw,upload,ops;
+        explicit Update(WorldFrameCost& cost):tick(cost.tick),begin(cost.released?now():0),
+            cpu(begin?update_cpu_seconds():-1),draw(tick.draw),upload(tick.upload),ops(tick.texture_ops){}
+        ~Update(){
+            if(!begin)return;
+            const double end=now(),used=update_cpu_seconds();
+            tick.update+=end-begin;++tick.updates;
+            if(cpu>=0&&used>=cpu){tick.update_cpu+=used-cpu;++tick.cpu_samples;}
+            tick.update_draw+=tick.draw-draw;tick.update_upload+=tick.upload-upload;
+            tick.update_ops+=tick.texture_ops-ops;
+        }
     };
     struct Window {
         unsigned count=0,over=0,gaps=0;
@@ -43,6 +61,8 @@ struct WorldFrameCost {
                 ++w.bins[size_t(std::ceil(busy*4000.))];
                 auto& t=w.total;
                 t.draw+=tick.draw;t.upload+=tick.upload;t.update+=tick.update;t.sparse+=tick.sparse;
+                t.update_cpu+=tick.update_cpu;t.updates+=tick.updates;t.cpu_samples+=tick.cpu_samples;
+                t.update_draw+=tick.update_draw;t.update_upload+=tick.update_upload;t.update_ops+=tick.update_ops;
                 t.pages+=tick.pages;t.repeats+=tick.repeats;t.interleaved+=tick.interleaved;t.patches+=tick.patches;
             }else ++w.gaps;
         }
@@ -62,6 +82,14 @@ struct WorldFrameCost {
                 w.peak*1000,w.limiter*scale,t.update*scale,t.draw*scale,t.sparse*scale,t.patches,
                 t.upload*scale,t.pages,t.repeats,t.interleaved);
             write(line);
+            if(t.updates){
+                const double ms=1000./t.updates;
+                snprintf(line,sizeof(line),
+                    "world update %s | %u calls | ms/update wall %.2f thread CPU ~%.2f (%u samples) | inside update: draw %.2f full upload %.2f other texture calls %.2f\n",
+                    names[i],t.updates,ms*t.update,t.cpu_samples?1000.*t.update_cpu/t.cpu_samples:0.,
+                    t.cpu_samples,ms*t.update_draw,ms*t.update_upload,ms*t.update_ops);
+                write(line);
+            }
         }
     }
     template<class Write> void report(Write write){

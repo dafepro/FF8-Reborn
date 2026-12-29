@@ -628,7 +628,7 @@ static void tilt_rate(bool halved){
     log(halved?"world camera: tilt at the game's own speed while the engine runs at 60\n":"world camera: tilt steps as the game has them\n");
 }
 static void __cdecl world_update(void* cpu){
-    WorldFrameCost::Timer timed(world_cost.tick.update);
+    WorldFrameCost::Update timed(world_cost);
     const int effective=world_stage_now();
     tilt_rate(effective>=2);
     if(effective<2){

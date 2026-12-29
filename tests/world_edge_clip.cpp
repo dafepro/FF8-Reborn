@@ -81,6 +81,71 @@ static bool lit(int x,int y){
     glReadPixels(x,y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
     return rgba[0]>240;
 }
+static void projection_fallback(const WideView& view){
+    // This strip is completely outside the native 4:3 camera. Keep it
+    // visible when alternating client arrays with buffer-backed batches.
+    const float left=320.f*(1.f-1.f/view.horizontal)-4.f;
+    const GLfloat quad[][4]={{left,40,0,1},{-4,40,0,1},{left,440,0,1},{-4,440,0,1}};
+    const GLushort ids[]={0,1,3,0,3,2};
+    GLuint buffers[2];pGenBuffers(2,buffers);
+    pBindBuffer(GL_ARRAY_BUFFER,buffers[0]);pBufferData(GL_ARRAY_BUFFER,sizeof quad,quad,GL_STATIC_DRAW);
+    pBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffers[1]);pBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof ids,ids,GL_STATIC_DRAW);
+    std::array<GLfloat,16> projection;glGetFloatv(GL_PROJECTION_MATRIX,projection.data());
+    deck_world.view=std::make_unique<WideView>(view);
+    for(bool tracked:{false,true}){
+        deck_world.begin();
+        demand(!deck_world.projection_only,"fallback count carried across frames");
+        world_state::cached_buffers=tracked;
+        unsigned fallbacks=0;
+        for(int backing:{0,1,3,2,0}){
+            const GLuint vbo=backing&1?buffers[0]:0,ebo=backing&2?buffers[1]:0;
+            const void* ptr=vbo?nullptr:quad;
+            pBindBuffer(GL_ARRAY_BUFFER,vbo);glVertexPointer(4,GL_FLOAT,0,ptr);
+            pBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
+            if(tracked){
+                auto& live=world_state::state;
+                live.position_known=true;live.position_enabled=1;
+                live.position_binding=vbo;live.element_binding=ebo;
+                live.position={static_cast<const BYTE*>(ptr),GL_FLOAT,4,16,true};
+            }
+            glDisable(GL_SCISSOR_TEST);glClear(GL_COLOR_BUFFER_BIT);
+            glEnable(GL_SCISSOR_TEST);glScissor(0,32,sw-1,896);
+            direct_world_draw(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,ebo?nullptr:ids);
+            fallbacks+=backing!=0;
+            demand(lit(2,480)&&!lit(sw/2,480),"world batch switched to native projection");
+            demand(deck_world.scene&&!deck_world.failed&&deck_world.projection_only==fallbacks,"world fallback accounting");
+            std::array<GLfloat,16> after;glGetFloatv(GL_PROJECTION_MATRIX,after.data());
+            GLint box[4],mode,v,e;void* vertex;
+            glGetIntegerv(GL_SCISSOR_BOX,box);glGetIntegerv(GL_MATRIX_MODE,&mode);
+            glGetIntegerv(GL_VERTEX_ARRAY_BUFFER_BINDING,&v);glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&e);
+            glGetPointerv(GL_VERTEX_ARRAY_POINTER,&vertex);
+            demand(projection==after&&mode==GL_MODELVIEW&&box[0]==0&&box[1]==32&&box[2]==sw-1&&box[3]==896&&
+                   GLuint(v)==vbo&&GLuint(e)==ebo&&vertex==ptr,"world fallback leaked GL state");
+        }
+    }
+    world_state::cached_buffers=false;
+    // The position pass succeeds here, but colour inspection for the
+    // candidate fade throws. Preserve the original stream under the wide
+    // camera, with the 640-unit rectangle covering only its native area.
+    deck_world.begin();
+    const GLfloat rect[][4]={{0,40,0,1},{640,40,0,1},{0,440,0,1},{640,440,0,1}};
+    const GLuint white[]={~0u,~0u,~0u,~0u};
+    glVertexPointer(4,GL_FLOAT,0,rect);
+    pBindBuffer(GL_ARRAY_BUFFER,buffers[0]);pBufferData(GL_ARRAY_BUFFER,sizeof white,white,GL_STATIC_DRAW);
+    glEnableClientState(GL_COLOR_ARRAY);glColorPointer(4,GL_UNSIGNED_BYTE,0,nullptr);
+    pBindBuffer(GL_ARRAY_BUFFER,0);
+    glClear(GL_COLOR_BUFFER_BIT);glEnable(GL_BLEND);
+    direct_world_draw(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,ids);
+    demand(!deck_world.failed&&deck_world.projection_only==1&&lit(sw/2,480)&&!lit(2,480),"secondary array broke world projection");
+    glDisableClientState(GL_COLOR_ARRAY);glColor4f(1,1,1,1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    direct_world_draw(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,ids);
+    demand(!deck_world.failed&&deck_world.projection_only==1&&lit(2,480)&&lit(sw-2,480),"readable fade failed after projection fallback");
+    glDisable(GL_BLEND);
+    deck_world.begin();deck_world.view.reset();
+    const auto delete_buffers=reinterpret_cast<PFNGLDELETEBUFFERSPROC>(wglGetProcAddress("glDeleteBuffers"));
+    demand(delete_buffers!=nullptr,"delete buffers");delete_buffers(2,buffers);
+}
 static void check(int width,GLuint framebuffer){
     glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,640,480,0,-1,1);
     glMatrixMode(GL_MODELVIEW);
@@ -104,6 +169,7 @@ static void check(int width,GLuint framebuffer){
         demand(box[0]==bounds[0]&&box[1]==32&&box[2]==bounds[1]&&box[3]==896&&
                mode==GL_MODELVIEW&&p[0]==s.projection[0],"world draw leaked GL state");
     }
+    projection_fallback(view);
     glDisableClientState(GL_VERTEX_ARRAY);
     const auto applied=[&](const WideView& v){
         glScissor(s.scissor[0],s.scissor[1],s.scissor[2],s.scissor[3]);v.apply(op);
