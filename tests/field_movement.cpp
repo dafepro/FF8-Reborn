@@ -76,6 +76,55 @@ static void encounters(){
         assert(rate::lend(false));
     }
 }
+static void __cdecl native_limit(void* cpu){
+    *static_cast<uint32_t*>(cpu)=7;
+    rate::guest_return(cpu);
+}
+static void movie_handoff(){
+    assert(QueryPerformanceFrequency(&geo::frequency));
+    static uint32_t pages[0x3000]{};
+    alignas(double) BYTE storage[4096]{};
+    geo::native_pose::guest_page_table=pages;
+    rate::limiter_original=native_limit;
+    for(const auto& layout:engine_layouts){
+        engine_layout=&layout;
+        geo::native_pose::guest_pages_begin_frame();
+        pages[rate::frame_ms>>12]=uint32_t(uintptr_t(storage));
+        auto elapsed=static_cast<double*>(geo::native_pose::writable_guest(rate::frame_ms,8));
+        assert(elapsed);
+        auto limit=[](bool native){
+            uint32_t cpu[16]{};
+            rate::limiter(cpu);
+            assert(cpu[0x2c/4]==4&&cpu[0]==(native?7u:0u));
+        };
+        // Establish a continuous run. The second step uses the real elapsed
+        // interval, including ordinary scheduling jitter.
+        rate::swap_frames=1;rate::resume_field_clock=true;
+        rate::observe_field_tick(1,2);limit(false);
+        assert(*elapsed==1000./60.);
+        const double first=rate::last_tick;
+        rate::observe_field_tick(1,3);limit(false);
+        assert(*elapsed==std::min(100.,(rate::last_tick-first)*1000.));
+        // The decoder presents without invoking the field limiter. The
+        // stale field timestamp must not be charged to the player.
+        rate::observe_field_tick(1,3);
+        rate::last_tick=rate::deadline=geo::now()-2;
+        rate::observe_field_tick(1,4);limit(false);
+        assert(*elapsed==1000./60.);
+        // Original-speed ticks still return the native result unchanged.
+        assert(rate::lend(true));
+        *elapsed=33.;limit(true);
+        assert(*elapsed==33.&&rate::lend(false));
+        // Observing another loop must leave its clock alone.
+        for(int scene:{2,3}){
+            rate::last_tick=2;rate::deadline=3;rate::paced_at=4;
+            rate::observe_field_tick(scene,4);
+            assert(rate::last_tick==2&&rate::deadline==3&&rate::paced_at==4);
+        }
+        rate::observe_field_tick(1,5);limit(false);
+        assert(*elapsed==1000./60.);
+    }
+}
 int main(){
     // Empty guest table for animation queries in the real script scheduler.
     std::vector<uint32_t> pages(0x2000);
@@ -132,5 +181,6 @@ int main(){
         assert(current==value);
     }
     encounters();
+    movie_handoff();
     geo::native_pose::guest_page_table=nullptr;
 }

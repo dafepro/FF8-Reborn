@@ -475,8 +475,21 @@ static void enter(Loop which,unsigned divisor){
     if(loop!=which){loop=which;phase=0;}
     ++phase;sub=divisor>1?phase%divisor:0;++loop_ticks[which];
 }
+// A movie can still report field mode while presenting decoder frames with
+// no field tick. Other loops use the same clock, so rebase only when the
+// field limiter actually takes control again.
+static bool resume_field_clock=true;
+static void observe_field_tick(int mode,uint32_t frames){
+    field=stage>=1&&mode==1&&frames!=swap_frames;swap_frames=frames;
+    if(!field)resume_field_clock=true;
+}
 static void __cdecl limiter(void* cpu){
-    if(!active()||stage<3){limiter_original(cpu);deadline=0;return;}
+    if(!active()||stage<3){resume_field_clock=true;limiter_original(cpu);deadline=0;return;}
+    if(resume_field_clock){
+        // Without this, a long movie is reported as a 100 ms gameplay step.
+        deadline=last_tick=paced_at=0;
+        resume_field_clock=false;
+    }
     pace(cpu);
 }
 #include "train_motion.h"
@@ -906,7 +919,7 @@ static void tick(int mode,double time){
     double& interval=*(double*)(state+0xbe8);
     uint32_t frames=0;native_pose::fetch(field_frames,&frames,4);
     // The field loop is the only writer of this counter.
-    field=stage>=1&&mode==1&&frames!=swap_frames;swap_frames=frames;
+    observe_field_tick(mode,frames);
     if(!field)field_dialogue::clear();
     if(interval!=written){
         base=interval;
