@@ -4,7 +4,10 @@
 namespace hd_locomotion {
 static unsigned transitions=0,samples=0;
 static constexpr unsigned duration=6; // 100 ms, independent of clip speed
+using field_motion::Clip;
 struct Sample : ActorClip {
+    Clip clip;
+    bool walking()const{return clip==Clip::walk||clip==Clip::run;}
     int32_t xyz[3];
     uint32_t tick;
     uint16_t cursor,bones;
@@ -28,6 +31,7 @@ struct Sample : ActorClip {
         BYTE header[0x80];int32_t tag;
         if(!read(model,header)||(header[0x60]&1)||(header[0x72]&4))return false;
         memcpy(&tag,header,4);if(tag==-1)return false;
+        clip=field_motion::classify(actor,header);
         memcpy(&data,header+8,4);memcpy(&length,header+12,2);memcpy(&bones,header+14,2);
         memcpy(&cursor,header+0x52,2);
         return data&&bones>=2&&bones<=max_bones&&length>=16&&cursor<length&&
@@ -50,12 +54,14 @@ struct Sample : ActorClip {
         return true;
     }
 };
+#include "field_stride.h"
 struct History {
+    Stride stride;
     Sample prior;
     bool moved,edge,pending_steer;
     unsigned age;
-    BYTE displayed[keyframe_bytes];
-    int16_t offset[max_bones-1][3];
+    BYTE displayed[keyframe_bytes],source[keyframe_bytes];
+    int16_t arc[max_bones-1][3];
 };
 static History history{};
 static void reset(){history.prior.model=0;}
@@ -81,25 +87,25 @@ static bool apply(const Sample& s,const BYTE* target,PosePatches& patches){
     }
     return store(at+8,history.displayed+8,size-8);
 }
-// Keep following the moving destination. Decay the initial angular error
-// with a smoothstep so the new clip reaches its own velocity at the end.
-// Reversing mid-transition starts from the last pose actually displayed.
+// Blend from the last visible pose to the live target. Adding the first
+// frame's error to every later frame can swing a leg past both poses.
+// Unwrap the target relative to its previous arc across the 180-degree seam.
 static void ease(const Sample& s,const BYTE* target,bool start){
     auto& h=history;
-    const int t=int(h.age),n=duration,den=n*n*n,weight=den-t*t*(3*n-2*t);
+    if(start)memcpy(h.source,h.displayed,s.size());
+    const int t=int(h.age),n=duration,den=n*n*n,weight=t*t*(3*n-2*t);
     for(unsigned bone=2;bone<=s.bones;++bone){
         BYTE* dst=h.displayed+4*bone;
-        const BYTE* src=target+4*bone;
-        BYTE flags=src[3]&0xc0;
+        const BYTE *from=h.source+4*bone,*to=target+4*bone;
+        BYTE flags=to[3]&0xc0;
         for(int k=0;k<3;++k){
             const int shift=2*k;
-            const int b=src[k]|(((src[3]>>shift)&3)<<8);
-            auto& delta=h.offset[bone-2][k];
-            if(start){
-                const int a=dst[k]|(((dst[3]>>shift)&3)<<8);
-                delta=int16_t(((a-b+512)&1023)-512);
-            }
-            const int angle=(b+(delta*weight+(delta<0?-den/2:den/2))/den)&1023;
+            const int a=from[k]|(((from[3]>>shift)&3)<<8);
+            const int b=to[k]|(((to[3]>>shift)&3)<<8);
+            auto& arc=h.arc[bone-2][k];
+            const int last=start?0:arc;
+            arc=int16_t(last+(((b-a-last+512)&1023)-512));
+            const int angle=(a+(arc*weight+(arc<0?-den/2:den/2))/den)&1023;
             dst[k]=BYTE(angle);flags|=BYTE((angle>>8)<<shift);
         }
         dst[3]=flags;
@@ -108,45 +114,68 @@ static void ease(const Sample& s,const BYTE* target,bool start){
 static void prepare(PosePatches& patches){
     Sample s{};
     BYTE target[keyframe_bytes];
-    if(!active()||stage<3||!efigs()||retro_panel::is_open()||quick_rematch::capturing()||
-       !s.read()||!native_pose::fetch(s.address(),target,s.size())){reset();return;}
+    if(!active()||stage!=3||!efigs()||retro_panel::is_open()||quick_rematch::capturing()||
+       !s.read()||s.clip==Clip::other||!native_pose::fetch(s.address(),target,s.size())){reset();return;}
     auto& h=history;
     const auto& p=h.prior;
     const unsigned elapsed=s.tick-p.tick;
     auto seed=[&](){
         h.prior=s;h.moved=h.edge=h.pending_steer=false;h.age=0;
-        memcpy(h.displayed,target,s.size());
+        h.stride.begin(s);memcpy(h.displayed,target,s.size());
     };
     if(!p.model||!s.same_actor(p)||p.bones!=s.bones||elapsed>1){seed();return;}
-    // Exclude field warps. The movement statistics use this same 64-unit
-    // discontinuity threshold in the engine's 20.12 coordinate system.
     int64_t distance=0;
     constexpr int64_t limit=64*4096;
     for(int i=0;i<3;++i){
         const int64_t d=int64_t(s.xyz[i])-p.xyz[i];
-        if(d>=limit||d<=-limit){seed();return;}
+        if(d>=limit||d<=-limit||(!elapsed&&d)){seed();return;}
         if(i<2)distance+=d*d;
     }
     if(distance>=limit*limit){seed();return;}
-    const bool same=s==p;
-    if(!elapsed&&(!same||s.cursor!=p.cursor)){seed();return;}
-    const bool moved=distance>0,edge=moved!=h.moved;
-    // Controls and displacement can lead or lag a clip switch by a tick.
-    // Ignore unrelated clip cuts while stationary and continuous movement
-    // (e.g. changing between walk and run without a start or stop).
-    // Keep one still-unmatched press or release for one more tick. A
-    // duplicate pose cannot consume it and a reversal cancels it.
-    const bool steering_edge=s.direction!=p.direction&&s.direction!=moved;
-    const bool pending=h.pending_steer&&s.direction==p.direction&&s.direction!=moved;
-    const bool start=!same&&(edge||h.edge||steering_edge||pending);
-    if(elapsed){
-        if(!same)h.age=start?1:0;
-        else if(h.age&&++h.age>=duration)h.age=0;
-        h.prior=s;h.moved=moved;h.edge=edge;h.pending_steer=same&&steering_edge;
+    const bool same=s==p&&s.clip==p.clip;
+    auto display=[&](){
+        // Only the ten-bit angles are transferable across poses.
+        for(unsigned i=11;i<s.size();i+=4)h.displayed[i]=(h.displayed[i]&63)|(target[i]&192);
+        if(!apply(s,target,patches)){reset();return false;}
+        return true;
+    };
+    if(!elapsed){
+        if(!same||s.cursor!=p.cursor){seed();return;}
+        if(h.age||h.stride.blocked||h.stride.shifted(s))display();
+        return;
     }
-    if(!h.age){memcpy(h.displayed,target,s.size());return;}
-    ease(s,target,start);
-    if(!apply(s,target,patches)){reset();return;}
-    if(elapsed){++samples;if(start)++transitions;}
+    if(h.stride.pause(s)){
+        h.prior=s;
+        display();return;
+    }
+    const bool paused=h.stride.blocked!=0;
+    const bool resumed=h.stride.advance(s,p);
+    const bool shifted=h.stride.shifted(s);
+    // An idle frame during a short obstruction is part of the same stride.
+    // Releasing input or staying blocked long enough produces one real stop.
+    bool start=false;
+    const bool moved=distance>0,edge=moved!=h.moved;
+    const bool steering_edge=s.direction!=p.direction&&s.direction!=moved;
+    if(!resumed){
+        if(paused)start=true;
+        else if(s.clip!=Clip::unknown&&p.clip!=Clip::unknown)
+            start=!same&&s.walking()!=p.walking();
+        else{
+            // Legacy or ambiguous selectors. Allow one tick of skew between
+            // a press, the first displacement and the new clip.
+            const bool pending=h.pending_steer&&s.direction==p.direction&&s.direction!=moved;
+            start=!same&&(edge||h.edge||steering_edge||pending);
+        }
+    }
+    if(start)h.age=1;
+    else if(!same&&!resumed)h.age=0;
+    else if(h.age&&++h.age>=duration)h.age=0;
+    h.prior=s;h.moved=moved;h.edge=edge;h.pending_steer=same&&steering_edge;
+    BYTE gait[keyframe_bytes];
+    if(shifted&&!h.stride.sample(s,patches,gait)){seed();return;}
+    const BYTE* pose=shifted?gait:target;
+    if(h.age)ease(s,pose,start);
+    else memcpy(h.displayed+8,pose+8,s.size()-8);
+    if((h.age||shifted)&&display()&&h.age){++samples;if(start)++transitions;}
 }
 }

@@ -8,6 +8,11 @@ using ReadByte=uint8_t(__cdecl*)(uint32_t);
 static ReadByte original=nullptr;
 static bool installed=false;
 static unsigned reads=0,aligned=0,intermediate=0;
+// A remapped stick may leave no direction bits in the shared button
+// word at pose time. A validated movement request lasts only its own tick.
+static uint32_t input_actor=0,input_tick=0;
+static bool requested(uint32_t actor,uint32_t tick){return input_actor==actor&&input_tick==tick;}
+static void reset(){input_actor=0;}
 static bool angle(Axes stick,uint8_t native,uint8_t& out){
     // Match the per-axis thresholds of the game's XInput digital poll.
     // No movement is created when the game itself sees a neutral stick.
@@ -38,6 +43,7 @@ static uint8_t resolve(uint32_t address,uint8_t native,Axes stick){
         uint8_t windows=0;
         if(dialogue>UINT32_MAX-0xd4||!read(dialogue+0xd3,windows)||windows)return native;
     }
+    input_actor=read(field_frames,input_tick)?address-0x23f:0;
     ++aligned;
     if(result!=native)++intermediate;
     return result;

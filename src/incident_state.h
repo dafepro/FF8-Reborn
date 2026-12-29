@@ -128,6 +128,8 @@ static std::string snapshot(){
     namespace rate=engine_rate;
     line(out,"Field HD animations=%d transitions=%u ticks_blended=%u",s.hd_animations,
          rate::hd_locomotion::transitions,rate::hd_locomotion::samples);
+    line(out,"Field stride contact_hook=%d paused_ticks=%u resumes=%u",
+         rate::field_contact::installed,rate::hd_locomotion::pauses,rate::hd_locomotion::resumes);
     line(out,"Field turns blended=%u analog_hook=%d reads=%u matched=%u intermediate=%u",
          rate::field_turn_pose::blends,rate::field_steering::installed,rate::field_steering::reads,
          rate::field_steering::aligned,rate::field_steering::intermediate);

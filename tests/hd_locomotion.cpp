@@ -54,6 +54,7 @@ static int tick(uint32_t clip,int distance,int cursor=0,unsigned elapsed=1,bool 
     cell<int32_t>(actor+0x190)+=distance;
     cell<uint16_t>(model+0xc)=clip==idle?16:32;
     cell<uint16_t>(model+0x52)=uint16_t(cursor);
+    cell<uint16_t>(model+0x7e)=cell<uint8_t>(actor+0x24f+(clip==idle?0:clip==walk?1:2));
     cell<uint32_t>(model+8)=clip;
     poseAddress=clip+(cursor>>4)*bytes;
     assert(mem::fetch(poseAddress,pristine,bytes));
@@ -82,6 +83,59 @@ static void cycle(uint32_t clip,int target,int stride){
         assert(step<before);before=step;
     }
     assert(before==0&&hd::transitions==count+2&&hd::samples==poses+10);
+}
+static void brief_runs(){
+    // The second run pose already matches idle. Carrying forward the
+    // original 112-unit correction used to throw this joint to -83.
+    frame(idle,0);frame(run,112);frame(run+bytes,0);
+    hd::reset();assert(tick(idle,0)==0);
+    const int first=tick(run,8192,0,1,true);
+    assert(first>0&&first<16);
+    assert(tick(run,8192,16,1,true)==0);
+    assert(tick(idle,0)==0);
+
+    // Release halfway between those two run poses. The stop must start
+    // from the displayed joint, including when the pose is rebuilt.
+    hd::reset();assert(tick(idle,0)==0);
+    assert(tick(run,8192,0,1,true)==first);
+    const int half=tick(run,8192,8,1,true);
+    assert(half>first&&half<56&&tick(run,0,8,0,true)==half);
+    int shown=tick(idle,0);
+    assert(shown>0&&shown<=half&&tick(idle,0,0,0)==shown);
+    for(unsigned i=1;i<hd::duration;++i){
+        const int next=tick(idle,0);
+        assert(next<=shown);shown=next;
+    }
+    assert(shown==0);
+
+    // Repeatedly make progress, get blocked, then make progress again.
+    // No authored angle lies outside [0,112], even for fractional poses.
+    for(int cursor:{8,16}){
+        hd::reset();assert(tick(idle,0)==0);
+        for(int i=0;i<32;++i){
+            assert(tick(run,8192,0,1,true)<=112);
+            assert(tick(run,8192,cursor,1,true)<=112);
+            assert(tick(idle,0,0,1,true)<=112);
+        }
+        for(unsigned i=0;i<hd::duration;++i)assert(tick(idle,0)<=112);
+        assert(tick(idle,0)==0);
+    }
+}
+static void moving_antipode(){
+    // A small change in the target can cross the half-turn from idle.
+    // Test both approaches. Switching arcs halfway would jump ~500 units.
+    for(int start:{510,514}){
+        frame(idle,0);frame(run,start);frame(run+bytes,1024-start);
+        hd::reset();int before=tick(idle,0);
+        for(unsigned i=0;i<hd::duration;++i){
+            const int cursor=(i&1)*16;
+            const int shown=tick(run,8192,cursor,1,true);
+            assert(std::abs(((shown-before+512)&1023)-512)<180);
+            assert(tick(run,0,cursor,0,true)==shown);
+            before=shown;
+        }
+        assert(before==(hd::duration%2?start:1024-start));
+    }
 }
 int main(){
     mem::guest_page_table=pages;
@@ -173,5 +227,10 @@ int main(){
     hd::reset();tick(idle,0);assert(tick(run,8192)!=144);
     rate::observe_field_tick(2,7);rate::observe_field_tick(1,8);
     assert(tick(idle,0)==1000);
+    // Keep the ambiguous-selector fallback above, then use the normal
+    // field's distinct idle, walk and run selectors for the tap regressions.
+    cell<uint8_t>(actor+0x24f)=0;cell<uint8_t>(actor+0x250)=1;cell<uint8_t>(actor+0x251)=2;
+    brief_runs();
+    moving_antipode();
     puts("Field idle/walk/run starts, stops, wrap, reversals, clip sharing, cancellation and restoration passed.");
 }

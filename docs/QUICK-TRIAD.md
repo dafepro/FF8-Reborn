@@ -1,6 +1,14 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.5** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.6** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Short steps and NPC contact in v1.7.8-qt.6
+
+**HD animations** now blends from the pose visible on screen toward the current walk, run or idle pose. A quick tap and release no longer carries the first running frame's rotation into later frames.
+
+When following a moving NPC, a briefly blocked player can resume the same stride on the next successful step. This only affects the visible pose. The game still decides movement, collisions and when interactions start. Releasing the direction starts the normal stop blend. Staying blocked for more than eight ticks (about 133 ms) also lets the character settle into idle.
+
+To check a scene, try a short tap from rest and hold forward behind a walking NPC. The **Field stride** line in a local report counts paused ticks and resumed strides. These counters apply to actor contact on supported Western editions. Ordinary stops at walls do not need an NPC pause.
 
 ## Field steering in v1.7.8-qt.5
 

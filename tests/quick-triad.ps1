@@ -8,7 +8,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $include=(Resolve-Path -LiteralPath $GlewInclude).Path
 $compiler=(Get-Command $Zig -CommandType Application).Source
 $libs='-lopengl32','-lgdi32','-luser32','-lcomctl32','-lshell32','-lwinhttp','-ladvapi32'
-$cases='update_ready','field_movement','field_pose','hd_locomotion','field_turn_pose','field_steering','hd_model_geometry','hd_model_draw','hd_field_models','field_dialogue','quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
+$cases='update_ready','field_movement','field_pose','hd_locomotion','field_motion','field_contact','field_stride','field_turn_pose','field_steering','hd_model_geometry','hd_model_draw','hd_field_models','field_dialogue','quick_rewards','quick_reward_settings','card_tracker','last_hand','quick_rematch',
        'incident_save','incident_storage','incident_state','incident_frame','incident_menu',
        'world_train','world_frame_cost','world_edge_clip','world_textures','hd_regions','hd_context','hd_assemble','hd_unpack','hd_field_io','deck_native_fields','field_fade','field_menu_stability','scene_fit','opening_layout','battle_results_layout',
        'battle_parity','battle_wipe','battle_qol','card_transition','frame_rate_settings','controller_shortcuts','filter_panel_resize','motion_settings'

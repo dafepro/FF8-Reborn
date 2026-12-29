@@ -4071,9 +4071,10 @@ static int game_mode(){
 #include "engine_rate.h"
 static void animation_stats(char* line,size_t size){
     using namespace engine_rate;
-    snprintf(line,size,"field HD animations | %u transitions, %u blended ticks this session | turn poses %u | stick %u of %u matched, %u intermediate | field %d stage %d 3x %d\n",
+    snprintf(line,size,"field HD animations | %u transitions, %u blended ticks this session | turn poses %u | stick %u of %u matched, %u intermediate | stride pauses %u resumes %u | field %d stage %d 3x %d\n",
              hd_locomotion::transitions,hd_locomotion::samples,field_turn_pose::blends,
-             field_steering::aligned,field_steering::reads,field_steering::intermediate,field,stage,lent);
+             field_steering::aligned,field_steering::reads,field_steering::intermediate,
+             hd_locomotion::pauses,hd_locomotion::resumes,field,stage,lent);
 }
 #include "triad_menu.h"
 // What a spell's own code draws (flames, sparks, rings of light) is laid out once per tick of the

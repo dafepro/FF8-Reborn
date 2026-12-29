@@ -279,6 +279,19 @@ static bool field_sample(unsigned slot,uint32_t model,uint32_t data,unsigned pos
     if(mid){fraction=8;++script_halves;}
     return true;
 }
+static void blend_limb_angles(BYTE* mix,const BYTE* a,const BYTE* b,unsigned bones,unsigned fraction){
+    for(unsigned bone=2;bone<=bones;++bone){
+        const BYTE* x=&a[4*bone];const BYTE* y=&b[4*bone];BYTE* out=&mix[4*bone];
+        BYTE high=x[3]&0xc0;
+        for(int k=0;k<3;++k){
+            const int shift=2*k,u=x[k]|(((x[3]>>shift)&3)<<8),v=y[k]|(((y[3]>>shift)&3)<<8);
+            const int delta=((v-u+512)&1023)-512;
+            const int r=std::abs(delta)>128?(fraction<8?u:v):(u+delta*(int)fraction/16)&1023;
+            out[k]=(BYTE)r;high|=(BYTE)(((r>>8)&3)<<shift);
+        }
+        out[3]=high;
+    }
+}
 static void blend_keyframes(uint32_t table,PosePatches& patches){
     for(unsigned i=0;i<32;++i){
         uint32_t model=0;BYTE m[0x80];
@@ -302,18 +315,7 @@ static void blend_keyframes(uint32_t table,PosePatches& patches){
         memcpy(mix,a,size);
         for(int k=0;k<3;++k){int16_t u,v;memcpy(&u,&a[2*k],2);memcpy(&v,&b[2*k],2);
             int16_t r=(int16_t)(u+((v-u)*(int)fraction)/16);memcpy(&mix[2*k],&r,2);}
-        for(unsigned bone=2;bone<=bones;++bone){
-            const BYTE* x=&a[4*bone];const BYTE* y=&b[4*bone];BYTE* out=&mix[4*bone];
-            if(4*bone+4>size)break;
-            BYTE high=x[3]&0xc0;
-            for(int k=0;k<3;++k){
-                const int shift=2*k,u=x[k]|(((x[3]>>shift)&3)<<8),v=y[k]|(((y[3]>>shift)&3)<<8);
-                const int delta=((v-u+512)&1023)-512;
-                const int r=std::abs(delta)>128?(fraction<8?u:v):(u+delta*(int)fraction/16)&1023;
-                out[k]=(BYTE)r;high|=(BYTE)(((r>>8)&3)<<shift);
-            }
-            out[3]=high;
-        }
+        blend_limb_angles(mix,a,b,bones,fraction);
         // A keyframe crossing a page boundary must be writable on both pages
         // before touching the first. Otherwise it cannot be restored intact.
         const unsigned first=4096-(at&4095);
@@ -322,9 +324,14 @@ static void blend_keyframes(uint32_t table,PosePatches& patches){
         }else ++blend_skips;
     }
 }
+#include "field_motion.h"
+#include "field_contact.h"
+#include "field_steering.h"
 #include "hd_locomotion.h"
 #include "field_turn_pose.h"
-#include "field_steering.h"
+static void reset_field_animation(){
+    hd_locomotion::reset();field_turn_pose::reset();field_contact::reset();field_steering::reset();
+}
 static constexpr Edition world_models={0x25030d8,0x2a071a8};
 static void __cdecl pose(void* cpu){
     static PosePatches patches;
@@ -333,7 +340,7 @@ static void __cdecl pose(void* cpu){
     // directly to the temporary keyframe and leave the game's cursor alone.
     if(active()&&stage>=3)blend_keyframes(models,patches);
     if(display_settings.hd_animations)hd_locomotion::prepare(patches);
-    else hd_locomotion::reset();
+    else reset_field_animation();
     {field_turn_pose::Guard turn;pose_original(cpu);}
     patches.restore();
 }
@@ -486,7 +493,7 @@ static void enter(Loop which,unsigned divisor){
 static bool resume_field_clock=true;
 static void observe_field_tick(int mode,uint32_t frames){
     field=stage>=1&&mode==1&&frames!=swap_frames;swap_frames=frames;
-    if(!field){resume_field_clock=true;hd_locomotion::reset();field_turn_pose::reset();}
+    if(!field){resume_field_clock=true;reset_field_animation();}
 }
 static void __cdecl limiter(void* cpu){
     if(!active()||stage<3){resume_field_clock=true;limiter_original(cpu);deadline=0;return;}
@@ -826,6 +833,7 @@ static bool install(){
         for(const auto& site:field_movement::sites)if(!redirect(site))return false;
         for(const auto& site:field_dialogue::sites)if(!redirect(site))return false;
         install_gameplay(matches,redirect);
+        field_contact::installed=matches(field_contact::site)&&redirect(field_contact::site);
         field_steering::installed=matches(field_steering::site)&&redirect(field_steering::site);
         log(field_steering::installed?"field steering: analog heading available\n":
                                       "field steering: native input only\n");
@@ -862,7 +870,7 @@ static void apply(){
     if(full!=(stage>=3)){
         deadline=last_tick=paced_at=0;
         if(loop==world_loop)phase=sub=0;
-        hd_locomotion::reset();field_turn_pose::reset();
+        reset_field_animation();
         field_dialogue::clear();
         std::fill_n(script_after,32,ScriptPose{});
     }

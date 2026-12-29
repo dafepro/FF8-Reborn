@@ -56,7 +56,7 @@ public:
         // rotations and scripts that disable movement-to-facing transfer.
         Sample s{};
         uint8_t heading[3];uint16_t xyz[3];
-        if(!s.read()||!quick_rematch::read(s.actor+0x23f,heading)||heading[1]||
+        if(!s.read()||s.clip==field_motion::Clip::other||!quick_rematch::read(s.actor+0x23f,heading)||heading[1]||
            !quick_rematch::read(s.model+0x18,xyz)||xyz[0]||xyz[1]||
            (xyz[2]&4095)!=(((heading[2]+64)<<4)&4095)){reset();return;}
         auto& h=history;
@@ -79,7 +79,7 @@ public:
             // Native analog input can move without mapped D-pad bits.
             // Allow the idle clip on release. Discard stationary turns
             // and unrelated clip changes while no one is steering.
-            const bool steering=s.direction||(distance&&heading[0]==heading[2]);
+            const bool steering=s.direction||(s.clip!=field_motion::Clip::idle&&distance&&heading[0]==heading[2]);
             if(!steering&&(target!=h.target||(!(s==p)&&!h.steering))){seed();return;}
             advance(target);h.prior=s;h.steering=steering;
         }
