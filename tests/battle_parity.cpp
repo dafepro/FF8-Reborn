@@ -57,6 +57,10 @@ int main(){
     demand(get(GL_PIXEL_PACK_BUFFER_BINDING)==GLint(pack)&&get(GL_PACK_ALIGNMENT)==8&&
            get(GL_PACK_ROW_LENGTH)==77&&get(GL_PACK_SKIP_ROWS)==2&&get(GL_PACK_SKIP_PIXELS)==3,
            "game pack state restored");
+    // A fence ready on the next tick leaves 62 ticks to the next deadline.
+    queue();glFinish();
+    demand(tick()&&!audit.pending&&audit.until_check==audit.period+audit.lead-1,
+           "early completion preserves the original cadence");
     // A stale pass cannot rescue an invalid current frame after a timeout.
     queue();audit.poll=busy;polls=0;
     const unsigned before=audit.pack.maps;
@@ -80,10 +84,23 @@ int main(){
     audit.poll=poll;
     std::string report;audit.report([&](const char* line){report=line;});
     demand(report.find("timeouts 2 | errors 2")!=std::string::npos&&!audit.timeouts,"audit statistics");
+    // A card that is always late costs one check per period, never a new warmup.
+    audit.pack.cooldown=0;audit.matched=audit.warmup;audit.until_check=audit.period;audit.poll=busy;
+    unsigned burst=0,longest=0,total=0;
+    for(int i=0;i<22*audit.period;++i){
+        const unsigned passed=parity_ok;
+        demand(tick()&&audit.matched>=audit.warmup,"late result keeps a matching battle trusted");
+        burst=parity_ok!=passed?burst+1:0;total+=burst>0;longest=std::max(longest,burst);
+    }
+    demand(longest==1&&total<=22,"late results never stall consecutive frames");
+    audit.poll=poll;audit.timeouts=0;
     // A delayed mismatch requires a fresh comparison of this tick.
     queue(false);glFinish();
     const auto failures=parity_fail;
     demand(tick()&&parity_fail==failures+1&&audit.matched==1,"mismatch restarts strict checks");
+    queue();previous.layout_override=6;
+    demand(!tick(false)&&!audit.pending&&!audit.matched,"layout change restores strict checks");
+    previous.layout_override=-1;
     queue();previous.w--;
     demand(!tick(false)&&!audit.pending&&!audit.matched,"resize discards old audit");
     previous.w=width;
