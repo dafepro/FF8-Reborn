@@ -32,10 +32,11 @@ static void __cdecl draw(void*){
     assert(cell<uint16_t>(npc+0x1c)==0x5678);
     if(cell<uint32_t>(model+8)==walk)assert(cell<int16_t>(walk)==10);
 }
-static int tick(int facing,bool keys=true,int dx=0,unsigned elapsed=1,int move=-1,int mismatch=0){
+static int tick(int facing,bool keys=true,int dx=0,unsigned elapsed=1,int move=-1,int mismatch=0,
+                uint16_t directions=0x1000){
     cell<uint32_t>(rate::field_frames)+=elapsed;
     cell<int32_t>(actor+0x190)+=dx;
-    cell<uint16_t>(rematch::buttons)=keys?0x1000:0;
+    cell<uint16_t>(rematch::buttons)=keys?directions:0;
     cell<uint8_t>(actor+0x23f)=uint8_t(move<0?facing:move);
     cell<uint8_t>(actor+0x241)=uint8_t(facing);
     cell<uint16_t>(model+0x1c)=uint16_t(0xa000|(((facing+64)<<4)+mismatch));
@@ -62,6 +63,93 @@ static void sweep(int from,int to){
         assert(total<=distance&&++frames<=7);
     }while(old!=yaw(to));
     assert(total==distance&&frames>=4&&turn::blends==prior+frames-1);
+}
+static void moving_arcs(){
+    // Exercise every pair of stick headings, including the wrap and both
+    // sides of a U-turn. Bound time spent facing away from actual motion.
+    for(int i=0;i<256;++i)for(int j=0;j<256;++j){
+        auto& h=turn::history;
+        h={};h.shown=h.target=yaw(i);
+        const int delta=turn::arc(h.shown,yaw(j)),distance=std::abs(delta);
+        const int frames=distance<256?1:distance<=1024?3:4;
+        int swept=0,error=0;
+        for(int tick=1;tick<=frames;++tick){
+            const int prior=h.shown;
+            turn::advance(yaw(j),true);
+            const int step=turn::arc(prior,h.shown);
+            assert(!distance||step*delta>0);
+            assert(std::abs(step)<=683); // 60 degrees
+            swept+=step;
+            const int left=std::abs(turn::arc(h.shown,yaw(j)));
+            if(tick>=2)assert(left<1024);
+            error+=left;
+        }
+        assert(h.shown==yaw(j)&&swept==delta&&error*4<=distance*5);
+    }
+}
+static void contact_turns(){
+    // Give the player distinct idle, walk and run selectors. Only the
+    // first rejected step gets a probe. Check later retries and redraws.
+    constexpr uint32_t run=0x12200,idle=0x12300;
+    cell<uint8_t>(actor+0x250)=1;cell<uint8_t>(actor+0x251)=2;
+    auto moving=[](bool on){
+        cell<uint16_t>(model+0x7e)=on?2:0;
+        cell<uint32_t>(model+8)=on?run:idle;
+        cell<uint16_t>(model+0xc)=on?64:16;
+        cell<uint16_t>(model+0x52)=on?8:0;
+    };
+    auto hit=[](){
+        rate::field_contact::hit={actor,cell<uint32_t>(rate::field_frames)+1,cell<uint16_t>(engine_layout->field)};
+    };
+    rate::reset_field_animation();
+    moving(true);
+    assert(tick(0,true,4096)==yaw(0));
+    for(int cycle=0;cycle<32;++cycle){
+        moving(false);hit();
+        for(int facing:{32,224,32,224,0}){
+            assert(tick(facing)==yaw(0));
+            assert(tick(facing,true,0,0)==yaw(0));
+        }
+        moving(true);
+        assert(tick(0,true,4096)==yaw(0));
+    }
+    // A blocked reversal starts at once. Corrected headings on subsequent
+    // retries must not cancel it. Finish promptly once travel resumes.
+    moving(false);hit();
+    int last=tick(128,true,0,1,-1,0,0x4000);
+    assert(last!=yaw(0)&&last!=yaw(128));
+    assert(tick(96,true,0,1,-1,0,0x4000)!=last);
+    moving(true);
+    for(int i=0;i<4;++i)tick(128,true,-4096,1,-1,0,0x4000);
+    assert(seen==yaw(128));
+    // Discrete movement back to the original heading after one small tap
+    // should leave no residual turn on the released frame.
+    assert(tick(160,true,4096)!=yaw(160));
+    assert(tick(128,true,-4096)==yaw(128));
+    moving(false);assert(tick(128,false)==yaw(128));
+    // A remapped stick need not set direction bits. Check wrap, noise
+    // around zero, slow deliberate changes and a direct reversal.
+    rate::reset_field_animation();
+    auto stick=[](int x,int y=31000){
+        auto& frame=cell<uint32_t>(rate::field_frames);
+        ++frame;
+        const int result=rate::field_steering::resolve(actor+0x23f,y>0?0:128,{x,y});
+        --frame;
+        return result;
+    };
+    moving(true);assert(stick(760)==255&&tick(255,false,4096)==yaw(255));
+    moving(false);hit();
+    assert(stick(0)==0&&tick(32,false)==yaw(255));
+    assert(stick(-760)==1&&tick(224,false)==yaw(255));
+    assert(stick(-1520)==2&&tick(2,false)==yaw(2));
+    assert(stick(0,-31000)==128);
+    last=tick(128,false);
+    assert(last!=yaw(2)&&last!=yaw(128));
+    // Release and a real script direction change always take precedence.
+    assert(tick(64,false)==yaw(64));
+    rate::reset_field_animation();
+    assert(tick(0)==yaw(0));
+    assert(tick(64)!=yaw(0)); // stationary turn away from NPCs
 }
 int main(){
     mem::guest_page_table=pages;
@@ -154,5 +242,7 @@ int main(){
     turn::reset();tick(0);assert(tick(64)!=yaw(64));
     rate::observe_field_tick(2,7);rate::observe_field_tick(1,8);
     assert(tick(0)==yaw(0));
+    moving_arcs();
+    contact_turns();
     puts("Field turn arcs, fine steering, reversals, script guards and native yaw restoration passed.");
 }

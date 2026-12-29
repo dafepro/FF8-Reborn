@@ -4,13 +4,14 @@
 namespace hd_locomotion {
 static unsigned transitions=0,samples=0;
 static constexpr unsigned duration=6; // 100 ms, independent of clip speed
+static constexpr unsigned gait_duration=4; // keep up with an already moving foot
 using field_motion::Clip;
 struct Sample : ActorClip {
     Clip clip;
     bool moving_clip()const{return clip==Clip::walk||clip==Clip::run;}
     int32_t xyz[3];
     uint32_t tick;
-    uint16_t cursor,bones;
+    uint16_t cursor,bones,dpad;
     bool direction;
     unsigned size()const{return 4+4*bones;}
     uint32_t address()const{return data+(cursor>>4)*size();}
@@ -24,9 +25,12 @@ struct Sample : ActorClip {
            !read(field_frames,tick)||!read(quick_rematch::buttons,keys)||!read(actor+0x190,xyz))return false;
         // Some scripts animate the unlocked player during a message.
         if(!field_dialogue::no_open_windows())return false;
-        direction=(keys&quick_rematch::directions)!=0;
+        dpad=keys&quick_rematch::directions;direction=dpad!=0;
+        return read_pose();
+    }
+    bool read_pose(){
         BYTE header[0x80];int32_t tag;
-        if(!read(model,header)||(header[0x60]&1)||(header[0x72]&4))return false;
+        if(!quick_rematch::read(model,header)||(header[0x60]&1)||(header[0x72]&4))return false;
         memcpy(&tag,header,4);if(tag==-1)return false;
         clip=field_motion::classify(actor,header);
         memcpy(&data,header+8,4);memcpy(&length,header+12,2);memcpy(&bones,header+14,2);
@@ -68,20 +72,20 @@ struct Sample : ActorClip {
     }
 };
 #include "field_stride.h"
+#include "field_gait.h"
 struct History {
     Stride stride;
     Sample prior;
     bool moved,movement_changed,pending_steer;
-    unsigned age;
+    unsigned age,limit;
     BYTE displayed[keyframe_bytes],source[keyframe_bytes];
     field_rotation::Quaternion arc[max_bones-1];
 };
 static History history{};
-static void reset(){history.prior.model=0;}
 
 // An integral pose (including single-frame idle) needs its own backup.
 // Fractional poses already have one containing the unmodified keyframe.
-static bool apply(const Sample& s,const BYTE* target,PosePatches& patches){
+static bool apply(const Sample& s,const BYTE* target,BYTE* displayed,PosePatches& patches){
     if(!s.exclusive())return false;
     const uint32_t at=s.address();
     const unsigned size=s.size(),first=std::min(size,4096u-(at&4095));
@@ -98,14 +102,20 @@ static bool apply(const Sample& s,const BYTE* target,PosePatches& patches){
         auto& p=patches.entries[patches.count++];
         p.address=at;p.size=size;memcpy(p.bytes,target,size);
     }
-    return store(at+8,history.displayed+8,size-8);
+    // Keep the current key's metadata even when reusing the previous
+    // stride's local offset and joint angles during contact.
+    memcpy(displayed+6,target+6,2);
+    for(unsigned i=11;i<size;i+=4)displayed[i]=(displayed[i]&63)|(target[i]&192);
+    return store(at,displayed,size);
 }
+#include "field_followers.h"
+static void reset(){history.prior.model=0;followers.clear();}
 // Blend whole local rotations from the last displayed pose to the live
 // target. Keep the root and the two upper bits of every target joint.
 static void ease(const Sample& s,const BYTE* target,bool start){
     auto& h=history;
     if(start)memcpy(h.source,h.displayed,s.size());
-    const double t=double(h.age)/duration,weight=t*t*(3-2*t);
+    const double t=double(h.age)/h.limit,weight=t*t*(3-2*t);
     for(unsigned bone=2;bone<=s.bones;++bone){
         const unsigned i=4*bone;
         field_rotation::between(h.displayed+i,h.source+i,target+i,weight,
@@ -113,14 +123,15 @@ static void ease(const Sample& s,const BYTE* target,bool start){
     }
 }
 static bool identify(Sample& s){
-    return field_motion::animations_enabled()&&s.read()&&s.clip!=Clip::other;
+    return field_motion::animations_enabled()&&s.read()&&s.clip!=Clip::other&&Stride::playable(s);
 }
-static void prepare(PosePatches& patches,const Sample& s){
+static void prepare_player(PosePatches& patches,const Sample& s){
     BYTE target[keyframe_bytes];
     if(!native_pose::fetch(s.address(),target,s.size())){reset();return;}
     auto& h=history;
     const auto& p=h.prior;
     auto seed=[&](){
+        followers.clear();
         h.prior=s;h.moved=h.movement_changed=h.pending_steer=false;h.age=0;
         h.stride.begin(s);memcpy(h.displayed,target,s.size());
     };
@@ -128,9 +139,7 @@ static void prepare(PosePatches& patches,const Sample& s){
     if(!s.continuous_from(p,moved)){seed();return;}
     const bool same=s==p&&s.clip==p.clip;
     auto display=[&](){
-        // Only the ten-bit angles are transferable across poses.
-        for(unsigned i=11;i<s.size();i+=4)h.displayed[i]=(h.displayed[i]&63)|(target[i]&192);
-        if(!apply(s,target,patches)){reset();return false;}
+        if(!apply(s,target,h.displayed,patches)){reset();return false;}
         return true;
     };
     if(s.tick==p.tick){
@@ -138,12 +147,13 @@ static void prepare(PosePatches& patches,const Sample& s){
         if(h.age||h.stride.blocked||h.stride.shifted(s))display();
         return;
     }
-    if(h.stride.pause(s)){
+    if(h.stride.pause(s,moved)){
         h.prior=s;
         display();return;
     }
     const bool paused=h.stride.blocked!=0;
-    const bool resumed=h.stride.advance(s,p);
+    const bool changed=change_gait(h.stride,s,p,moved);
+    const bool resumed=!changed&&h.stride.advance(s,p);
     const bool shifted=h.stride.shifted(s);
     // An idle frame during a short obstruction is part of the same stride.
     // Releasing input or staying blocked long enough produces one real stop.
@@ -151,7 +161,7 @@ static void prepare(PosePatches& patches,const Sample& s){
     const bool movement_changed=moved!=h.moved;
     const bool steering_edge=s.direction!=p.direction&&s.direction!=moved;
     if(!resumed){
-        if(paused)start=true;
+        if(paused||changed)start=true;
         else if(s.clip!=Clip::unknown&&p.clip!=Clip::unknown)
             start=!same&&s.moving_clip()!=p.moving_clip();
         else{
@@ -161,15 +171,22 @@ static void prepare(PosePatches& patches,const Sample& s){
             start=!same&&(movement_changed||h.movement_changed||steering_edge||pending);
         }
     }
-    if(start)h.age=1;
+    if(start){h.age=1;h.limit=changed?gait_duration:duration;}
     else if(!same&&!resumed)h.age=0;
-    else if(h.age&&++h.age>=duration)h.age=0;
+    else if(h.age&&++h.age>=h.limit)h.age=0;
     h.prior=s;h.moved=moved;h.movement_changed=movement_changed;h.pending_steer=same&&steering_edge;
     BYTE gait[keyframe_bytes];
     if(shifted&&!h.stride.sample(s,patches,gait)){seed();return;}
     const BYTE* pose=shifted?gait:target;
+    // These offsets are local to the pose. World position, collision and
+    // the animation cursor always remain under the engine's control.
+    memcpy(h.displayed,pose,6);
     if(h.age)ease(s,pose,start);
     else memcpy(h.displayed+8,pose+8,s.size()-8);
     if((h.age||shifted)&&display()&&h.age){++samples;if(start)++transitions;}
+}
+static void prepare(PosePatches& patches,const Sample& s){
+    prepare_player(patches,s);
+    if(history.prior.model)followers.prepare(patches,s);
 }
 }

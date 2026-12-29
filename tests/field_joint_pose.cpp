@@ -84,7 +84,9 @@ static void __cdecl draw(void*){
     const unsigned index=cell<uint16_t>(model+0x52)>>4;
     const auto& authored=data==idle?standing:running[index];
     shown=cell<Frame>(data+index*sizeof(Frame));++draws;
-    assert(!memcmp(shown.root,authored.root,8));
+    const auto& position=hd::history.stride.blocked?running[0]:authored;
+    assert(!memcmp(shown.root,position.root,6));
+    assert(!memcmp(shown.root+6,authored.root+6,2));
     for(unsigned k=0;k<std::size(rest);++k)
         assert((shown.joints[k]>>30)==(authored.joints[k]>>30));
 }

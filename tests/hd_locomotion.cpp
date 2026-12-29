@@ -35,27 +35,30 @@ static void frame(uint32_t address,int angle){
         cell<uint32_t>(address+offset)=packed;
     }
 }
-static uint32_t poseAddress=0;
+static uint32_t poseAddress=0,heldRoot=0;
 static BYTE pristine[bytes];
-static int seen;
+static int seen,mirrorTolerance=0;
 static void __cdecl draw(void*){
     BYTE pose[bytes];assert(mem::fetch(poseAddress,pose,bytes));
-    // Root and metadata stay under native control, even across a cut.
-    assert(!memcmp(pristine,pose,8));
+    // During a blocked step only the visual root comes from the held
+    // clip. Metadata still belongs to the native keyframe.
+    BYTE root[6];
+    if(heldRoot)assert(mem::fetch(heldRoot,root,6));
+    assert(!memcmp(heldRoot?root:pristine,pose,6)&&!memcmp(pristine+6,pose+6,2));
     for(unsigned offset:{8u,12u}){
         BYTE* p=pose+offset;
         assert((p[3]&0xc0)==(pristine[offset+3]&0xc0));
         const int x=p[0]|((p[3]&3)<<8),y=p[1]|(((p[3]>>2)&3)<<8),z=p[2]|(((p[3]>>4)&3)<<8);
         assert(y==0);
         if(offset==8){assert(z==256);seen=x;}
-        else assert(x==128&&((seen+z)&1023)==0);
+        else assert(x==128&&std::abs(((seen+z+512)&1023)-512)<=mirrorTolerance);
     }
 }
-static int tick(uint32_t clip,int distance,int cursor=0,unsigned elapsed=1,bool steer=false){
+static int tick(uint32_t clip,int distance,int cursor=0,unsigned elapsed=1,bool steer=false,int length=32){
     cell<uint32_t>(rate::field_frames)+=elapsed;
     cell<uint16_t>(rematch::buttons)=steer?0x1000:0;
     cell<int32_t>(actor+0x190)+=distance;
-    cell<uint16_t>(model+0xc)=clip==idle?16:32;
+    cell<uint16_t>(model+0xc)=clip==idle?16:uint16_t(length);
     cell<uint16_t>(model+0x52)=uint16_t(cursor);
     cell<uint16_t>(model+0x7e)=cell<uint8_t>(actor+0x24f+(clip==idle?0:clip==walk?1:2));
     cell<uint32_t>(model+8)=clip;
@@ -139,6 +142,96 @@ static void moving_antipode(){
         }
         assert(before==(hd::duration%2?start:1024-start));
     }
+}
+static void gait_changes(){
+    // Two triangular joint sweeps with different lengths and no overlap.
+    // Their values at fractional positions are exact, including at wrap.
+    auto length=[](uint32_t clip){return clip==walk?128:96;};
+    auto angle=[&](uint32_t clip,int phase){
+        return (clip==walk?32:144)+std::abs(phase-length(clip)/2);
+    };
+    for(auto clip:{walk,run})
+        for(int i=0;i<length(clip);i+=16)frame(clip+i,angle(clip,i));
+    // Mirror-image angles can round to adjacent units at an exact half.
+    mirrorTolerance=1;
+    auto pose=[&](uint32_t clip,int cursor,bool repeat=false){
+        return tick(clip,repeat?0:clip==walk?4096:8192,cursor,!repeat,true,length(clip));
+    };
+    for(auto from:{walk,run}){
+        const auto to=from==walk?run:walk;
+        const int src=length(from),dst=length(to),step=to==walk?4:8;
+        for(int start=0;start<src;start+=4)for(int incoming:{0,8,dst/2,dst-8}){
+            rate::reset_field_animation();
+            const int before=pose(from,start);
+            assert(before==angle(from,start));
+            cell<int16_t>(actor+0x208)=int16_t(step);
+            const unsigned count=hd::transitions,blends=hd::samples;
+            for(int n=1;n<=2*dst/step;++n){
+                const int cursor=(incoming+step*(n-1))%dst;
+                const int phase=((start*dst+src/2)/src+step*n)%dst;
+                const int expected=angle(to,phase);
+                const int shown=pose(to,cursor);
+                assert(hd::history.stride.phase==unsigned(phase));
+                assert(pose(to,cursor,true)==shown);
+                // Four-tick smoothstep, with at most half a unit of
+                // rounding per encoded joint. Tick four is exact.
+                constexpr int weight[]={0,5,16,27};
+                static_assert(std::size(weight)==hd::gait_duration);
+                if(n<int(hd::gait_duration))
+                    assert(std::abs((shown-before)*32-(expected-before)*weight[n])<=16);
+                else assert(shown==expected);
+            }
+            assert(hd::transitions==count+1&&hd::samples==blends+hd::gait_duration-1);
+        }
+        // A speed change on the first successful step after an NPC
+        // collision must use the held gait, not the intervening idle.
+        rate::reset_field_animation();
+        const int before=pose(from,src/2);
+        const unsigned resumes=hd::resumes;
+        heldRoot=from+src/2;
+        rate::field_contact::hit={actor,cell<uint32_t>(rate::field_frames)+1,cell<uint16_t>(engine_layout->field)};
+        for(int n=0;n<3;++n)assert(tick(idle,0,0,1,true)==before);
+        heldRoot=0;
+        assert(pose(to,0)!=angle(to,0));
+        assert(hd::history.stride.phase==unsigned(dst/2+step)&&hd::resumes==resumes+1);
+        assert(hd::history.stride.following);
+        // A speed request before displacement carries the current phase
+        // without charging an extra tick, including remapped stick input.
+        rate::reset_field_animation();
+        pose(from,src/2);
+        ++cell<uint32_t>(rate::field_frames);
+        assert(rate::field_steering::resolve(actor+0x23f,0,{10000,30000})==243);
+        --cell<uint32_t>(rate::field_frames);
+        assert(tick(to,0,0,1,false,dst)!=angle(to,0));
+        assert(hd::history.stride.phase==unsigned(dst/2));
+        pose(to,step);
+        assert(hd::history.stride.phase==unsigned(dst/2+step));
+    }
+    // Change speed before the start blend finishes, release immediately,
+    // then switch repeatedly with both clips restarting on the wrong foot.
+    rate::reset_field_animation();
+    frame(idle,0);
+    assert(tick(idle,0)==0);
+    const int brief=pose(walk,0);
+    const int switched=pose(run,0);
+    assert(brief>0&&switched>brief&&switched<angle(walk,0));
+    assert(tick(idle,0)<=switched);
+    for(unsigned n=0;n<hd::duration;++n)tick(idle,0);
+    assert(seen==0);
+    rate::reset_field_animation();
+    pose(walk,64);
+    for(int n=0;n<48;++n){
+        const auto clip=n%2?walk:run;
+        cell<int16_t>(actor+0x208)=int16_t(length(clip)/16);
+        const int shown=pose(clip,0);
+        assert(shown>=32&&shown<=192);
+        assert(hd::history.stride.phase==unsigned(((9+n)%16)*length(clip)/16));
+    }
+    for(unsigned i=1;i<hd::gait_duration;++i)pose(walk,8*i);
+    assert(seen==angle(walk,64+8*(hd::gait_duration-1)));
+    // Without steering or motion a clip replacement is a cut.
+    assert(tick(run,0,0,1,false,length(run))==angle(run,0));
+    mirrorTolerance=0;
 }
 int main(){
     mem::guest_page_table=pages;
@@ -239,5 +332,6 @@ int main(){
     cell<uint8_t>(actor+0x24f)=0;cell<uint8_t>(actor+0x250)=1;cell<uint8_t>(actor+0x251)=2;
     brief_runs();
     moving_antipode();
-    puts("Field idle/walk/run starts, stops, wrap, reversals, clip sharing, cancellation and restoration passed.");
+    gait_changes();
+    puts("Field starts, stops, walk/run handoffs, wrap, reversals, clip sharing, cancellation and restoration passed.");
 }

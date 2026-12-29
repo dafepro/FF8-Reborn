@@ -11,6 +11,7 @@ static unsigned reads=0,aligned=0,intermediate=0;
 // A remapped stick may leave no direction bits in the shared button
 // word at pose time. A validated movement request lasts only its own tick.
 static uint32_t input_actor=0,input_tick=0;
+static uint8_t input_heading=0;
 static bool requested(uint32_t actor,uint32_t tick){return input_actor==actor&&input_tick==tick;}
 static void reset(){input_actor=0;}
 static bool angle(Axes stick,uint8_t native,uint8_t& out){
@@ -38,6 +39,7 @@ static uint8_t resolve(uint32_t address,uint8_t native,Axes stick){
        address!=list+uint32_t(player)*quick_rematch::stride+0x23f||
        !read(quick_rematch::locked,lock)||lock||!read(address+1,fixed_facing)||fixed_facing||
        !field_dialogue::no_open_windows())return native;
+    input_heading=result;
     input_actor=read(field_frames,input_tick)?address-0x23f:0;
     ++aligned;
     if(result!=native)++intermediate;

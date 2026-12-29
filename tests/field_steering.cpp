@@ -90,11 +90,19 @@ int main(){
         auto index=[](int n){return n>=16384?2:n<=-16384?0:1;};
         const int native=directions[index(y)][index(x)];
         assert(native>=0);
-        const auto got=turn::resolve(angle_address,native,{x,y});
+        input.Gamepad.sThumbLX=SHORT(x);input.Gamepad.sThumbLY=SHORT(y);
+        XINPUT_STATE state{};
+        assert(panel::game_pad(0,&state)==ERROR_SUCCESS);
+        const auto sampled=pad::current(DWORD(pad::samples[0].load()>>32));
+        const uint32_t frame=cell<uint32_t>(rate::field_frames)=UINT32_MAX-128+i;
+        const auto got=turn::resolve(angle_address,native,sampled);
         if(got!=i)fprintf(stderr,"expected %d got %d from %d x %d y %d reads %u matched %u\n",i,int(got),native,x,y,turn::reads,turn::aligned);
         assert(got==i);
+        assert(turn::requested(actor,frame)&&turn::input_heading==i);
+        assert(!turn::requested(actor,frame+1)&&!turn::requested(list,frame));
         const uint8_t other=uint8_t(native+32);
         assert(turn::resolve(angle_address,other,{x,y})==other);
+        assert(turn::input_heading==i);
     }
     assert(turn::aligned==256&&turn::intermediate==248);
     uint8_t result;
