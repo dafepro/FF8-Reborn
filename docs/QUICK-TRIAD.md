@@ -1,10 +1,14 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.9-qt.2** combines Reborn 1.7.9 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **Smooth Field Animations** option under **Display** requires 60 FPS at normal speed.
+Quick Triad **v1.8.0-qt.1** combines Reborn 1.8.0 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **Smooth Field Animations** option under **Display** requires 60 FPS in the field at normal speed.
 
-## Renderer changes under test
+## Changes in v1.8.0-qt.1
 
-The development build releases temporary field and world textures in batches after presentation. This keeps driver waits out of the interval between the frame deadline and the swap. The log reports field and world batches separately. A long loading pause no longer adds a full frame of sleep or forces the next frame to catch up immediately.
+In **Display**, you can now override FPS for fields, the world map and battles separately. All three follow the main FPS setting by default. You can keep field animation at 60 FPS while running the world map at 30 FPS. With the world map set to 60, automatic recovery remains active. Changing a different scene's frame rate leaves that recovery in progress.
+
+This release includes [Reborn's battle timing fix](https://github.com/Faga250885/FF8-Reborn/pull/58). If a graphics check finishes late, the renderer checks the current frame. A mismatch still triggers 30 consecutive checks.
+
+Quick Triad releases temporary field and world textures in batches after presentation. This keeps driver waits out of the interval between the frame deadline and the swap. The log reports field and world batches separately. A long loading pause no longer adds a full frame of sleep or forces the next frame to catch up immediately.
 
 When entering the world map at 60 FPS, the game checks whether the last 12 frames of the first 24-frame sample have already recovered to at least 58 FPS. If so, it stays at 60 and resumes the regular checks. This exception does not apply during train rides or recovery trials.
 
@@ -176,7 +180,9 @@ The game handles invitations, rules and quest events normally. The prompt skips 
 
 ## Install or upgrade
 
-**Upgrading from `212f4c0` or earlier?** Run the local Quick Triad installer once to switch to this fork's update channel. The old in-game updater still downloads standard Reborn. You can install over the existing mod and keep your settings and textures. If you need an installer, [build it from this branch](#build-and-verify-this-branch).
+[Windows installer](https://github.com/dafepro/FF8-Reborn/releases/download/v1.8.0-qt.1/FF8-Reborn-Quick-Triad-Setup.exe) | [Steam Deck installer](https://github.com/dafepro/FF8-Reborn/releases/download/v1.8.0-qt.1/FF8-Reborn-Quick-Triad-Deck-Setup)
+
+**Upgrading from `212f4c0` or earlier?** Run the Quick Triad installer once to switch to this fork's update channel. The old in-game updater still downloads standard Reborn. You can install over the existing mod and keep your settings and textures. You can also [build the installers from this branch](#build-and-verify-this-branch).
 
 1. Close FFVIII and its launcher. Keep a separate save from before you use the battle options. The game saves the resulting magic, AP, learned abilities and cards normally.
 2. On Windows, run **FF8-Reborn-Quick-Triad-Setup.exe**. Check that the installer says **FF8 Reborn + Quick Triad**, confirm your game folder and choose **Install**.

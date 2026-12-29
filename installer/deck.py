@@ -16,6 +16,7 @@ import zipfile
 ENGINE = "b0097e4edd96fa2c32745b04328939eb8d182c2e89121d51405bc486b13f9108"
 AUDIO = "20179b6187e278f07b7373465d49d167a7e298f4bca40c1b28d70d8d984191d9"
 RELEASES = {
+    "61ef3439bb44bdab528ab7c2cc773caccb533015730a1bfd1fa133a39ee214de",  # Quick Triad v1.7.9-qt.2
     "af1711002bb1bd6a749e2cd1a402dd47423b31f3262c79217010f0ee96c8a3bc",  # Quick Triad v1.7.9-qt.1
     "43a23c5de9ce197663ffbf5d90d3da981d98b9cc911bc082409a7eca618734de",  # Quick Triad v1.7.8-qt.9
     "aaf32def01fa79ba89808cad9bb4cbe86d8b9fdb62d0b492193560a7d9b82c0f",  # Quick Triad v1.7.8-qt.8
@@ -41,6 +42,7 @@ RELEASES = {
     "04efb5f9c98a5924a4869ea2facffacd42ae153051245976363329672bfebaef",  # Quick Triad aadafac
     "4a31942a630b34433d8770fa9a001e1e5f53309a975a479239b69a16b13d3482",  # Quick Triad d651c9a
     "d8d38a7d13e920dbf48290b0a7f343ac30c5cfe0e794c59c3184a7bcfb0acb86",  # Quick Triad 2a44a85
+    "4734518eed5a7a394684e18de6694677bf6a55befdd9eac4c10c8e1caf85de5c",  # v1.8.0-deck.1
     "b5e23fc0e45ad32ed3a786c2b55da580dbd086d233c479c314a89f693984a92f",  # v1.7.9-deck.1
     "27e0dca15d95e3383b071472f33a820d3fa6ab3481b6fcbf023f685394853e98",  # v1.7.8-deck.1
     "74ea6c7ab148f5b459155e2dea44306e674b44438ddae1b4dd2227c5b21905f8",  # v1.7.7-deck.1

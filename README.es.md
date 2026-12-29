@@ -7,7 +7,7 @@
 >
 > En **F8 → Juego** puedes configurar ambos menús, recibir juntas las cartas ganadas, seguir una carta, extraer hasta 100 unidades de magia y ajustar los PH de los GF. Las seis funciones se activan de inicio, con Elnoyle como objetivo y los PH al doble. La velocidad 3× del juego es independiente.
 >
-> **v1.7.9-qt.2** integra Reborn 1.7.9 y [agiliza la carga de texturas HD, las comprobaciones del terreno y el renderizado de los combates](docs/QUICK-TRIAD.md#performance-in-v178-qt1). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
+> **v1.8.0-qt.1** integra Reborn 1.8.0 y [agiliza la carga de texturas HD, las comprobaciones del terreno y el renderizado de los combates](docs/QUICK-TRIAD.md#changes-in-v180-qt1). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
 
 **[Instalar Quick Triad en Windows o Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Read in English](README.md) · [Galería de capturas](docs/GALERIA.md)
 
@@ -15,7 +15,7 @@
 > **Versión 1.5: el motor del juego corre a 60 FPS.** FF8 Reborn ya no genera cuadros intermedios. Ahora hace que el propio motor de FINAL FANTASY VIII avance y dibuje 60 veces por segundo en ciudades, en el mapamundi y en las batallas. En busca de estabilidad, esta versión ofrece **Original**, **30 FPS** o **60 FPS**; pronto trabajaremos en una versión de 120 FPS. [Cómo funciona y por qué es mejor](#el-motor-a-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Quick Triad usa el renderizador de Reborn 1.7.9-deck.1. Si una escena va lenta a los 60 FPS predeterminados, elige 30 FPS. Antes de cambiar de versión, consulta [cómo se actualiza Quick Triad](docs/QUICK-TRIAD.md#updates).
+> **Steam Deck.** Quick Triad usa el renderizador de Reborn 1.8.0-deck.1. Si una escena va lenta a los 60 FPS predeterminados, elige 30 FPS. Antes de cambiar de versión, consulta [cómo se actualiza Quick Triad](docs/QUICK-TRIAD.md#updates).
 
 FF8 Reborn es un mod visual gratuito para **FINAL FANTASY VIII Remastered** de Steam. Hace que el motor del juego corra a 60 FPS en Windows y Steam Deck, sin generar cuadros, o te deja la cadencia original. También puedes ampliar la cámara de batallas y mapamundi y ajustar cómo se integran los modelos con los fondos prerenderizados. Todo se cambia desde el menú mientras juegas.
 
@@ -88,8 +88,10 @@ Estas vistas utilizan el renderizador actual del mod sobre una escena capturada 
 
 **Límites conocidos.** En el PC de pruebas, la tormenta de Quezacotl (de 2 a 4 segundos) y la llegada de Doomtrain (unos 6 segundos) dibujan más de mil piezas por cuadro y se muestran a 30 cuadros por segundo; después vuelven a 60. Algunos efectos de invocaciones y magias están hechos para la imagen 4:3. En pantalla ancha, la ola y los rayos de luz de Sirena o el campo de hielo de Shiva terminan donde terminaba la imagen 4:3, igual que en versiones anteriores. Triple Triad conserva su tablero 4:3 entre barras laterales.
 
-## Quick Triad v1.7.9-qt.2
+## Quick Triad v1.8.0-qt.1
 
+- En **Pantalla** puedes elegir los FPS de los escenarios, el mapa del mundo y los combates por separado. Por defecto, los tres siguen el ajuste general.
+- La carga y la liberación de texturas HD causan menos pausas. En combates con mucha geometría, como el de X-ATM092 en Dollet, la imagen se conserva aunque queden pocos espacios de dibujo.
 - El mapa del mundo agrupa la liberación de las texturas temporales del terreno. Si eliges 60 FPS, el juego vuelve a probar esa velocidad tras una ralentización, aunque los pasos completos a 30 FPS sigan siendo costosos. [Cómo se recuperan los 60 FPS](docs/QUICK-TRIAD.md#world-map-performance-in-v179-qt2).
 - **Animaciones fluidas** conserva el ajuste anterior de Animaciones HD y el control analógico. El indicador de aprendizaje de las habilidades de los GF queda alineado con la lista.
 - Los ajustes de extracción de magia y PH para los GF siguen en **Gameplay**. Se conservan las preferencias de Quick Triad. Si falta un ajuste, se usa su equivalente de Reborn.

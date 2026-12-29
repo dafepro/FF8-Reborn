@@ -7,7 +7,7 @@
 >
 > Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> **v1.7.9-qt.2** integrates Reborn 1.7.9 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
+> **v1.8.0-qt.1** integrates Reborn 1.8.0 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#changes-in-v180-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
 
 **[Install Quick Triad on Windows or Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 
@@ -15,7 +15,7 @@
 > **Version 1.5: the game engine runs at 60 FPS.** FF8 Reborn no longer generates in-between frames. It now makes FINAL FANTASY VIII's own engine advance and draw 60 times per second in towns, on the world map and in battle. For stability, this version offers **Original**, **30 FPS** or **60 FPS**; a 120 FPS version will follow. [How it works and why it is better](#the-engine-at-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.7.9-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
+> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.8.0-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
 
 FF8 Reborn is a free visual mod for **FINAL FANTASY VIII Remastered** on Steam. It runs the game engine itself at 60 FPS on Windows and Steam Deck, with no generated frames, or leaves the original frame rate. Widen the view in battle and on the world map, and tune the way character models blend into prerendered backgrounds. Change the settings while playing.
 
@@ -88,8 +88,10 @@ These previews use the current mod renderer over a captured game scene. See the 
 
 **Known limits.** On the test PC, the storm of Quezacotl (2 to 4 seconds) and the arrival of Doomtrain (about 6 seconds) draw more than a thousand pieces per frame and are shown at 30 frames per second, then return to 60. Some summon and spell effects were made for the 4:3 picture. In widescreen, Siren's wave and light shafts or Shiva's field of ice end where the 4:3 picture ended, as in earlier versions. Triple Triad keeps its 4:3 board between side bars.
 
-## Quick Triad v1.7.9-qt.2
+## Quick Triad v1.8.0-qt.1
 
+- Set separate frame rates for fields, the world map and battles under **Display**. By default, all three follow the main FPS setting.
+- HD texture uploads and cleanup now cause fewer stalls. Dense battles such as X-ATM092 at Dollet keep the scene visible when the renderer runs short of drawing slots.
 - World map rendering groups the cleanup of temporary terrain textures. When 60 FPS is selected, the game can retry 60 after a slowdown even if the full 30 FPS updates are still expensive. [How recovery works](docs/QUICK-TRIAD.md#world-map-performance-in-v179-qt2).
 - **Smooth Field Animations** keeps the old HD animations preference and analog steering. The GF learning indicator stays aligned with its list in widescreen.
 - Draw to 100 and GF AP stay in **Gameplay**. Each option keeps your Quick Triad preference. Unset options can inherit Reborn settings.
