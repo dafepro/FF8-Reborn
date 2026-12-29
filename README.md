@@ -7,7 +7,7 @@
 >
 > Manage both prompts, grouped card rewards, the Card Mod tracker, Draw to 100 and GF AP under **F8 → Gameplay**. All six options start enabled, with Elnoyle selected and AP at 2×. The game's 3× setting stays independent.
 >
-> **v1.7.8-qt.8** integrates Reborn 1.7.8 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
+> **v1.7.9-qt.1** integrates Reborn 1.7.9 and [speeds up HD texture loading, world terrain checks and battle rendering](docs/QUICK-TRIAD.md#performance-in-v178-qt1). From `212f4c0` or earlier, run the local Quick Triad installer once. Future in-game updates come only from this fork after upstream changes are merged and tested.
 
 **[Install Quick Triad on Windows or Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Leer en español](README.es.md) · [Screenshot gallery](docs/GALLERY.md)
 
@@ -15,7 +15,7 @@
 > **Version 1.5: the game engine runs at 60 FPS.** FF8 Reborn no longer generates in-between frames. It now makes FINAL FANTASY VIII's own engine advance and draw 60 times per second in towns, on the world map and in battle. For stability, this version offers **Original**, **30 FPS** or **60 FPS**; a 120 FPS version will follow. [How it works and why it is better](#the-engine-at-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.7.8-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
+> **Steam Deck.** Quick Triad uses the Deck renderer from Reborn 1.7.9-deck.1. If a scene runs slowly at the default 60 FPS, choose 30 FPS. See [Quick Triad updates](docs/QUICK-TRIAD.md#updates) before switching versions.
 
 FF8 Reborn is a free visual mod for **FINAL FANTASY VIII Remastered** on Steam. It runs the game engine itself at 60 FPS on Windows and Steam Deck, with no generated frames, or leaves the original frame rate. Widen the view in battle and on the world map, and tune the way character models blend into prerendered backgrounds. Change the settings while playing.
 
@@ -87,6 +87,12 @@ These previews use the current mod renderer over a captured game scene. See the 
 **Japanese edition.** The 60 FPS engine works the same with `FFVIII_JP.dll` as with `FFVIII_EFIGS.dll` (English, Spanish, French, German and Italian). The interpolation of the previous versions has been removed from the mod.
 
 **Known limits.** On the test PC, the storm of Quezacotl (2 to 4 seconds) and the arrival of Doomtrain (about 6 seconds) draw more than a thousand pieces per frame and are shown at 30 frames per second, then return to 60. Some summon and spell effects were made for the 4:3 picture. In widescreen, Siren's wave and light shafts or Shiva's field of ice end where the 4:3 picture ended, as in earlier versions. Triple Triad keeps its 4:3 board between side bars.
+
+## Quick Triad v1.7.9-qt.1
+
+- **Smooth Field Animations** keeps the old HD animations preference and analog steering. The GF learning indicator stays aligned with its list in widescreen.
+- Draw to 100 and GF AP stay in **Gameplay**. Each option keeps your Quick Triad preference. Unset options can inherit Reborn settings.
+- The fork retains its performance improvements and the fixes for reloading and NPC contact. [Four-disc save tests](docs/FIELD-SAVE-TESTS.md).
 
 ## What is new in version 1.7.8 (Windows) and 1.7.8-deck.1 (Steam Deck)
 
@@ -247,7 +253,7 @@ The animation was recorded with version 1.4, which still offered a 120 FPS targe
 | **30 FPS** | The game draws at its native pace, around 30 FPS. | Logic stays at 15 ticks per second and the engine draws 30 frames per second with one in-between pose. |
 | **60 FPS** (default on a new install) | The game engine runs at 60 ticks per second. | Logic stays at 15 ticks per second and the engine draws 60 frames per second with in-between poses. |
 
-The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-60-fps). Movies keep their native timing. Version 1.7.8-deck.1 was tested with the Deck renderer on Windows; earlier 1.7 versions have been played on a physical Deck. If the console cannot hold 60 FPS, for example with its limit set to 40 FPS, the game runs slower; choose 30 FPS in that case.
+The Deck uses the same 60 FPS engine as Windows. [How it works](#the-engine-at-60-fps). Movies keep their native timing. Version 1.7.9-deck.1 was tested with the Deck renderer on Windows; earlier 1.7 versions have been played on a physical Deck. If the console cannot hold 60 FPS, for example with its limit set to 40 FPS, the game runs slower; choose 30 FPS in that case.
 
 ### Install or update on Steam Deck
 
@@ -300,6 +306,7 @@ FF8 Reborn has no measured minimum CPU or GPU for 60 FPS yet. With the engine at
 | Frame rate | Choose **Original**, **30 FPS** or **60 FPS**. The game engine itself runs or draws at that rate; no frames are generated. Animation timing and combat inputs are unchanged. Triple Triad is shown at 60 with either 30 or 60 selected. Movies keep their timing. |
 | HD textures | Optional pack of sharper textures for the 3D and the pre-rendered backgrounds. **Download** fetches it from the menu (4.4 GB free in the game folder); afterwards the row becomes **On** / **Off**. [Details](#what-is-new-in-version-16) |
 | HD backgrounds | With the pack installed, turns the sharp pre-rendered backgrounds **On** / **Off** on their own, without a restart. |
+| Smooth Field Animations | Smooths starts, stops and turns and enables analog steering in field scenes at 60 FPS and normal speed on Western editions. |
 | FPS counter | Shows the frame rate at the top left in pixel type. Choose **Off** (default), **Small**, **Medium** or **Large**. It counts the frames the game presents and updates about twice per second. |
 | Aspect ratio | **Widescreen (experimental)** expands the camera in battle and on the world map. **Original (4:3)** restores the original framing. |
 | Battle menus | With the widescreen picture, **Widescreen** places the commands, names and HP at the screen edges. **Original (4:3)** leaves them in the middle, as in the game. |

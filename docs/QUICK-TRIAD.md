@@ -1,10 +1,17 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.9** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **HD animations** option under **Display** requires 60 FPS at normal speed.
+Quick Triad **v1.7.9-qt.1** combines Reborn 1.7.9 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **Smooth Field Animations** option under **Display** requires 60 FPS at normal speed.
+
+## Reborn 1.7.9 and Quick Triad
+
+- **Smooth Field Animations** is the new name for HD animations. Your previous setting stays in effect. Reborn's setting is used if Quick Triad has no saved value.
+- **Gameplay** still holds Draw to 100 and GF AP. Each action runs once. A saved Quick Triad choice takes priority over the corresponding Reborn Cheats setting. With neither set, the defaults remain Draw to 100 enabled and GF AP at 2×.
+- The GF learning marker stays aligned as the selection moves between list rows. Animation blending safely restores overlapping poses, including during a change of field control. See the [four-disc reload tests](FIELD-SAVE-TESTS.md) for the earlier reload and NPC contact fixes.
+- The fork retains [HD texture reuse, world map pacing and battle rendering optimizations](#performance-in-v178-qt1). The in-game updater continues to use only the Quick Triad release channel.
 
 ## Field movement in v1.7.8-qt.9
 
-Keep **HD animations** enabled under **Reborn → Display** for the full set of field improvements, including analog steering. The option applies to the controlled character on Western editions at normal speed and 60 FPS.
+Keep **Smooth Field Animations** enabled under **Reborn → Display** for the full set of field improvements, including analog steering. The option applies to the controlled character on Western editions at normal speed and 60 FPS.
 
 - Switch directly between walking and running. The new gait starts at the corresponding point in the previous stride and blends in over four ticks. Starting from rest or coming to a stop still takes six ticks.
 - Reverse direction while moving. The displayed turn takes three ticks up to 90° and four ticks beyond that. Input and movement respond immediately.
@@ -14,21 +21,21 @@ Keep **HD animations** enabled under **Reborn → Display** for the full set of 
 
 ## Display changes in v1.7.8-qt.8
 
-The experimental **HD models** option has been removed. It subdivided the original triangles with little visible benefit. Town characters now use their original geometry. **HD animations**, **HD textures** and **HD backgrounds** keep their existing settings. Any old model setting in the INI file is ignored.
+The experimental **HD models** option has been removed. It subdivided the original triangles with little visible benefit. Town characters now use their original geometry. **Smooth Field Animations**, **HD textures** and **HD backgrounds** keep their existing settings. Any old model setting in the INI file is ignored.
 
 The GF learning list now ignores icons behind the active panel when aligning a marked row. Field reports keep the last camera offset shown before Reborn opened.
 
 ## Field motion and menu fixes in v1.7.8-qt.7
 
-- The **HD animations** option blends each joint as one rotation during movement transitions, between animation frames and when a stride resumes. Different angle encodings of the same pose now produce the same joint orientation. Test by tapping forward briefly and releasing while in run mode.
-- **Widescreen field scrolling** keeps the fractional camera position when presenting the scene in supported Western editions at normal speed and 60 FPS. This runs independently of HD animations. Walk slowly across an area where the camera follows the player. In a local report, `Field camera` counts frames that tracked the player and frames that received a visible correction. Camera bounds, player coordinates and collision results remain under game control.
+- The **Smooth Field Animations** option blends each joint as one rotation during movement transitions, between animation frames and when a stride resumes. Different angle encodings of the same pose now produce the same joint orientation. Test by tapping forward briefly and releasing while in run mode.
+- **Widescreen field scrolling** keeps the fractional camera position when presenting the scene in supported Western editions at normal speed and 60 FPS. This runs independently of Smooth Field Animations. Walk slowly across an area where the camera follows the player. In a local report, `Field camera` counts frames that tracked the player and frames that received a visible correction. Camera bounds, player coordinates and collision results remain under game control.
 - **Widescreen menus** keep the two parts of the play-time label together, anchor the selection hand at its native tip, and align the marked learning row with the other ability icons.
 
-At 3× speed, the game uses its original field timing. Returning to normal speed at 60 FPS restores widescreen camera correction. With **HD animations** enabled, fine stick control, eased turns and joint blending also resume.
+At 3× speed, the game uses its original field timing. Returning to normal speed at 60 FPS restores widescreen camera correction. With **Smooth Field Animations** enabled, fine stick control, eased turns and joint blending also resume.
 
 ## Short steps and NPC contact in v1.7.8-qt.6
 
-With **HD animations** enabled, each transition starts from the pose visible on screen and blends toward the current walk, run or idle pose. A quick tap and release no longer carries the first running frame's rotation into later frames.
+With **Smooth Field Animations** enabled, each transition starts from the pose visible on screen and blends toward the current walk, run or idle pose. A quick tap and release no longer carries the first running frame's rotation into later frames.
 
 When following a moving NPC, a briefly blocked player can resume the same stride on the next successful step. This only affects the visible pose. The game still decides movement, collisions and when interactions start. Releasing the direction starts the normal stop blend. Staying blocked for more than eight ticks (about 133 ms) also lets the character settle into idle.
 
@@ -36,21 +43,21 @@ To check a scene, try a short tap from rest and hold forward behind a walking NP
 
 ## Field steering in v1.7.8-qt.5
 
-In **Reborn → Display**, enable **HD animations** and **60 FPS** with the game's **3×** speed off. In a town on a Western edition, walk or run in an open area and slowly circle the left stick. The player can steer through 256 headings. FFVIII still chooses when you start moving, your speed, room rotation and how you move along walls. This change applies to the controlled field character only.
+In **Reborn → Display**, enable **Smooth Field Animations** and **60 FPS** with the game's **3×** speed off. In a town on a Western edition, walk or run in an open area and slowly circle the left stick. The player can steer through 256 headings. FFVIII still chooses when you start moving, your speed, room rotation and how you move along walls. This change applies to the controlled field character only.
 
 The mod uses the first XInput controller with a recent reading. Steam Input should send a left stick, as a D-pad or keyboard mapping only supplies eight directions. A stale or conflicting sample, active dialogue, locked facing or a missing hook keeps the game's direction. The keyboard and D-pad retain eight-way movement. With any of these controls the model turns through the shorter arc over four to six frames on abrupt changes of direction. This visual transition does not delay a reversal or change the facing used for interactions.
 
 In a local bug report, check **Field turns**. An increasing count for `intermediate` means the stick supplied finer headings. The `blended` count measures eased poses, so it can increase with digital controls too.
 
-## HD animations in v1.7.8-qt.4
+## Smooth Field Animations in v1.7.8-qt.4
 
 This option is off by default. Open **Reborn → Display** during a playable field scene. Changes save immediately.
 
-Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable **HD animations**. Start walking from rest, release the controls, then repeat at a run. On supported Western editions, the field player eases into and out of the new limb pose over six ticks (100 ms). The blend changes only the visible pose. The game still controls speed, collision, encounter timing and script clocks. The blend uses changes in movement, controls and the current animation. Locked controls, active dialogue, shared clips and abrupt position changes cancel it.
+Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable **Smooth Field Animations**. Start walking from rest, release the controls, then repeat at a run. On supported Western editions, the field player eases into and out of the new limb pose over six ticks (100 ms). The blend changes only the visible pose. The game still controls speed, collision, encounter timing and script clocks. The blend uses changes in movement, controls and the current animation. Locked controls, active dialogue, shared clips and abrupt position changes cancel it.
 
 ### Checking a scene
 
-**Local bug report** records animation transitions, blended ticks, turns and pauses during contact. The session log includes `field HD animations` entries while the option is enabled.
+**Local bug report** records animation transitions, blended ticks, turns and pauses during contact. The session log keeps the existing `field HD animations` label while the option is enabled.
 
 ## World map in v1.7.8-qt.3
 

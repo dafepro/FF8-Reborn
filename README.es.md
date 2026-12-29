@@ -7,7 +7,7 @@
 >
 > En **F8 → Juego** puedes configurar ambos menús, recibir juntas las cartas ganadas, seguir una carta, extraer hasta 100 unidades de magia y ajustar los PH de los GF. Las seis funciones se activan de inicio, con Elnoyle como objetivo y los PH al doble. La velocidad 3× del juego es independiente.
 >
-> **v1.7.8-qt.8** integra Reborn 1.7.8 y [agiliza la carga de texturas HD, las comprobaciones del terreno y el renderizado de los combates](docs/QUICK-TRIAD.md#performance-in-v178-qt1). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
+> **v1.7.9-qt.1** integra Reborn 1.7.9 y [agiliza la carga de texturas HD, las comprobaciones del terreno y el renderizado de los combates](docs/QUICK-TRIAD.md#performance-in-v178-qt1). Si usas `212f4c0` o una versión anterior, ejecuta una vez el instalador local de Quick Triad. El juego solo ofrece actualizaciones de este repositorio tras integrar y probar los cambios de Reborn.
 
 **[Instalar Quick Triad en Windows o Steam Deck](docs/QUICK-TRIAD.md#install-or-upgrade)** · [Read in English](README.md) · [Galería de capturas](docs/GALERIA.md)
 
@@ -15,7 +15,7 @@
 > **Versión 1.5: el motor del juego corre a 60 FPS.** FF8 Reborn ya no genera cuadros intermedios. Ahora hace que el propio motor de FINAL FANTASY VIII avance y dibuje 60 veces por segundo en ciudades, en el mapamundi y en las batallas. En busca de estabilidad, esta versión ofrece **Original**, **30 FPS** o **60 FPS**; pronto trabajaremos en una versión de 120 FPS. [Cómo funciona y por qué es mejor](#el-motor-a-60-fps)
 
 > [!NOTE]
-> **Steam Deck.** Quick Triad usa el renderizador de Reborn 1.7.8-deck.1. Si una escena va lenta a los 60 FPS predeterminados, elige 30 FPS. Antes de cambiar de versión, consulta [cómo se actualiza Quick Triad](docs/QUICK-TRIAD.md#updates).
+> **Steam Deck.** Quick Triad usa el renderizador de Reborn 1.7.9-deck.1. Si una escena va lenta a los 60 FPS predeterminados, elige 30 FPS. Antes de cambiar de versión, consulta [cómo se actualiza Quick Triad](docs/QUICK-TRIAD.md#updates).
 
 FF8 Reborn es un mod visual gratuito para **FINAL FANTASY VIII Remastered** de Steam. Hace que el motor del juego corra a 60 FPS en Windows y Steam Deck, sin generar cuadros, o te deja la cadencia original. También puedes ampliar la cámara de batallas y mapamundi y ajustar cómo se integran los modelos con los fondos prerenderizados. Todo se cambia desde el menú mientras juegas.
 
@@ -87,6 +87,12 @@ Estas vistas utilizan el renderizador actual del mod sobre una escena capturada 
 **Edición japonesa.** El motor a 60 funciona igual con `FFVIII_JP.dll` que con `FFVIII_EFIGS.dll` (inglés, español, francés, alemán e italiano). La interpolación de las versiones anteriores ya no forma parte del mod.
 
 **Límites conocidos.** En el PC de pruebas, la tormenta de Quezacotl (de 2 a 4 segundos) y la llegada de Doomtrain (unos 6 segundos) dibujan más de mil piezas por cuadro y se muestran a 30 cuadros por segundo; después vuelven a 60. Algunos efectos de invocaciones y magias están hechos para la imagen 4:3. En pantalla ancha, la ola y los rayos de luz de Sirena o el campo de hielo de Shiva terminan donde terminaba la imagen 4:3, igual que en versiones anteriores. Triple Triad conserva su tablero 4:3 entre barras laterales.
+
+## Quick Triad v1.7.9-qt.1
+
+- **Animaciones fluidas** conserva el ajuste anterior de Animaciones HD y el control analógico. El indicador de aprendizaje de las habilidades de los GF queda alineado con la lista.
+- Los ajustes de extracción de magia y PH para los GF siguen en **Gameplay**. Se conservan las preferencias de Quick Triad. Si falta un ajuste, se usa su equivalente de Reborn.
+- Se mantienen las mejoras de rendimiento y las correcciones al cargar una partida y tras chocar con un personaje. [Pruebas de guardado en los cuatro discos](docs/FIELD-SAVE-TESTS.md).
 
 ## Novedades de la versión 1.7.8 (Windows) y 1.7.8-deck.1 (Steam Deck)
 
@@ -247,7 +253,7 @@ La animación se grabó con la versión 1.4, que todavía ofrecía un objetivo d
 | **30 FPS** | El juego dibuja a su ritmo habitual, unos 30 FPS. | La lógica sigue a 15 pasos por segundo y el motor dibuja 30 cuadros por segundo con una pose intermedia. |
 | **60 FPS** (predeterminada en instalaciones nuevas) | El motor del juego corre a 60 pasos por segundo. | La lógica sigue a 15 pasos por segundo y el motor dibuja 60 cuadros por segundo con poses intermedias. |
 
-La Deck usa el mismo motor a 60 FPS que Windows. [Cómo funciona](#el-motor-a-60-fps). Las películas mantienen su cadencia original. La versión 1.7.8-deck.1 se probó con el renderizador de Deck en Windows; versiones 1.7 anteriores ya se han jugado en una Deck física. Si la consola no sostiene 60 FPS, por ejemplo con su límite en 40 FPS, el juego va más lento; en ese caso elige 30 FPS.
+La Deck usa el mismo motor a 60 FPS que Windows. [Cómo funciona](#el-motor-a-60-fps). Las películas mantienen su cadencia original. La versión 1.7.9-deck.1 se probó con el renderizador de Deck en Windows; versiones 1.7 anteriores ya se han jugado en una Deck física. Si la consola no sostiene 60 FPS, por ejemplo con su límite en 40 FPS, el juego va más lento; en ese caso elige 30 FPS.
 
 ### Instalar o actualizar en Steam Deck
 
@@ -300,6 +306,7 @@ FF8 Reborn aún no tiene una CPU o GPU mínima medida para 60 FPS. Con el motor 
 | Frame rate | Elige **Original**, **30 FPS** o **60 FPS**. Es el propio motor del juego el que corre o dibuja a esa cadencia; no se generan cuadros. Se mantienen los tiempos de animación y de entrada en combate. Triple Triad se muestra a 60 tanto con 30 como con 60. Los vídeos conservan su cadencia. |
 | HD textures | Paquete opcional de texturas más nítidas para el 3D y los fondos prerrenderizados. **Descargar** lo baja desde el menú (4,4 GB libres en la carpeta del juego); después la fila pasa a **Sí** / **No**. [Detalles](#novedades-de-la-versión-16) |
 | HD backgrounds | Con el paquete instalado, pone los fondos prerrenderizados nítidos en **Sí** / **No** por separado, sin reiniciar. |
+| Smooth Field Animations | Suaviza los cambios de movimiento y permite dirigir al personaje con el stick analógico a 60 FPS y velocidad normal en las versiones occidentales. |
 | FPS counter | Muestra los FPS arriba a la izquierda con tipografía pixelada. Elige **Off** (predeterminado), **Small**, **Medium** o **Large**. Cuenta los cuadros que presenta el juego y actualiza la cifra aproximadamente dos veces por segundo. |
 | Aspect ratio | **Widescreen (experimental)** amplía la cámara de batallas y mapamundi. **Original (4:3)** recupera el encuadre original. |
 | Battle menus | Con la imagen panorámica, **Widescreen** lleva los comandos, nombres y VIT a los bordes. **Original (4:3)** los deja en el centro, como en el juego. |
