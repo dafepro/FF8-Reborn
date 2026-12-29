@@ -394,7 +394,7 @@ static std::wstring help(int selected,const RetroSettings& s,retro_panel::Update
         L"Smooth town characters within a frame budget.":L"Install the HD texture pack to smooth town characters.");
     if(selected==HDAnimations){
         if(!gameplay_available())return menu_locale::text(L"Requires the Western game engine.");
-        return menu_locale::text(L"Smooth starts and stops at 60 FPS and normal speed.");
+        return menu_locale::text(L"Smooth starts, stops and turns at 60 FPS and normal speed.");
     }
     if(selected==Textures)return texture_help(texture_view());
     if(selected==Backgrounds)return menu_locale::text(L"Sharper pre-rendered backgrounds. They come with the HD textures download.");

@@ -1,6 +1,14 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.4** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+Quick Triad **v1.7.8-qt.5** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The gameplay options work at Original, 30 FPS and 60 FPS, independently of the game's 3× speed setting.
+
+## Field steering in v1.7.8-qt.5
+
+In **Reborn / Display**, enable **HD animations** and **60 FPS** with the game's **3x** speed off. In a town on a Western edition, walk or run in an open area and slowly circle the left stick. The player can steer through 256 headings. FFVIII still chooses when you start moving, your speed, room rotation and how you move along walls. This change applies to the controlled field character only.
+
+The mod uses the first connected XInput controller. Steam Input should send a left stick, as a D-pad or keyboard mapping only supplies eight directions. A stale or conflicting sample, active dialogue, locked facing or a missing hook keeps the game's direction. The keyboard and D-pad retain eight-way movement. With any of these controls the model turns through the shorter arc over four to six frames on abrupt changes of direction. This visual transition does not delay a reversal or change the facing used for interactions.
+
+In a local bug report, check **Field turns**. An increasing count for `intermediate` means the stick supplied finer headings. The `blended` count measures eased poses, so it can increase with digital controls too.
 
 ## Town models and animation in v1.7.8-qt.4
 
