@@ -1,6 +1,16 @@
 # FF8 Reborn + Quick Triad
 
-Quick Triad **v1.7.8-qt.8** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **HD animations** option under **Display** requires 60 FPS at normal speed.
+Quick Triad **v1.7.8-qt.9** combines Reborn 1.7.8 with local bug reports, four Triple Triad features, two battle options and fixes for train rides, field movement, animation, dialogue and widescreen rendering. Windows and Steam Deck share the same version tag and have separate installers. The six options under **Gameplay** work at Original, 30 FPS and 60 FPS, including at 3× speed. The **HD animations** option under **Display** requires 60 FPS at normal speed.
+
+## Field movement in v1.7.8-qt.9
+
+Keep **HD animations** enabled under **Reborn → Display** for the full set of field improvements, including analog steering. The option applies to the controlled character on Western editions at normal speed and 60 FPS.
+
+- Switch directly between walking and running. The new gait starts at the corresponding point in the previous stride and blends in over four ticks. Starting from rest or coming to a stop still takes six ticks.
+- Reverse direction while moving. The displayed turn takes three ticks up to 90° and four ticks beyond that. Input and movement respond immediately.
+- Run behind a walking NPC. A rejected step holds the visible pose, including the body's local offset, for up to eight ticks. Repeated contact after a successful step can extend that to twelve ticks. Releasing the controls ends the hold. Neither the player's location nor the collision result is changed.
+- Party members following the player's trail keep their own strides through brief contact. The game can show their original poses until enough steps have been taken to identify each follower. Shared animation clips and actors that leave the trail keep the game's normal behavior.
+- When a field script freezes the animation, holds a pose or controls a shorter loop, the carried stride gives way to the script.
 
 ## Display changes in v1.7.8-qt.8
 
