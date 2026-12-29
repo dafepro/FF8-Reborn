@@ -118,9 +118,8 @@ static std::string snapshot(){
          hd_pack_installed.load(),s.hd_textures,s.hd_backgrounds,bg::active,bg::field_now,
          room(bg::field?bg::field->name:nullptr).c_str(),bg::canvases_large);
     const auto& models=hd_field_models::totals;
-    line(out,"Field HD models=%d visible_materials=%d selected_visible=%d draws=%u refined=%u skipped=%u",
-         s.hd_models,hd_model_picker::visible.count,hd_model_picker::visible.index(hd_model_picker::chosen)>=0,
-         models.materials,models.draws,models.skipped);
+    line(out,"Field HD models=%d draws=%u refined=%u skipped=%u capped=%u",
+         s.hd_models,models.materials,models.draws,models.skipped,models.capped);
     line(out,"QoL QuickRewards=%d ReuseHand=%d QuickRematch=%d CardTarget=%d Draw100=%d GFAP=%d",
          s.quick_rewards,s.reuse_hand,s.quick_rematch,s.card_target,s.draw_100,s.ap_multiplier);
     line(out,"FPS setting=%s measured=%s",s.fps_setting?std::to_string(s.fps_setting).c_str():"original",

@@ -127,7 +127,6 @@ static std::atomic<bool> hd_pack_installed{false},hd_refresh{false};
 static std::wstring retro_ini_path;
 #include "incident_save.h"
 #include "incident_report.h"
-#include "hd_model_picker.h"
 #include "retro_panel.h"
 void DisplaySettings::load(const wchar_t* path){
     const int value=GetPrivateProfileIntW(L"Display",L"FPS",default_fps,path);
@@ -148,8 +147,7 @@ void DisplaySettings::load(const wchar_t* path){
     ap_multiplier=ap==2||ap==4?ap:1;
     hd_textures=GetPrivateProfileIntW(L"Display",L"HDTextures",1,path)!=0;
     hd_backgrounds=GetPrivateProfileIntW(L"Display",L"HDBackgrounds",1,path)!=0;
-    hd_model_picker::load(path);
-    hd_models=GetPrivateProfileIntW(L"Display",L"HDModels",0,path)==1&&hd_model_picker::chosen;
+    hd_models=GetPrivateProfileIntW(L"Display",L"HDModels",0,path)==1;
     hd_animations=GetPrivateProfileIntW(L"Display",L"HDAnimations",0,path)==1;
     fps_counter=std::clamp(int(GetPrivateProfileIntW(L"Display",L"FPSCounter",0,path)),0,3);
     const int scale=std::clamp(int(GetPrivateProfileIntW(L"Menu",L"ScalePercent",100,path)),min_menu_scale,max_menu_scale);
@@ -3162,7 +3160,7 @@ static void APIENTRY draw_hook(GLenum mode,GLsizei count,GLenum type,const void*
     texture_dump::DirectPage direct_page(mode==GL_TRIANGLES&&count==6&&enabled&&display_settings.atlas&&current.mode==2&&native_atlas_possible());
     texture_dump::bg::CanvasScale canvas_scale;
     if(native_deck_frame()){
-        if(display_settings.hd_models||hd_field_models::picking()){
+        if(display_settings.hd_models){
             try{if(hd_field_models::live(mode,count,type,indices))return;}
             catch(const std::exception&){/* GPU-only arrays use the game's submission. */}
         }
@@ -3961,9 +3959,9 @@ static void stats(){static double last=0;static unsigned ps=0;
     write_stats(line);ps=sources;last=t;
     if(display_settings.hd_models||hd_field_models::window.matched){
         auto& counts=hd_field_models::window;
-        snprintf(line,sizeof(line),"field HD models | %u pack draws, %u projection/depth rejected, %u atlas rejected | %u material draws, %u refined, %u skipped | %u to %u vertices | %.2f ms total CPU refinement\n",
-                 counts.matched,counts.layout,counts.atlas,counts.materials,counts.draws,counts.skipped,
-                 counts.vertices,counts.vertices*4,counts.seconds*1000.);
+        snprintf(line,sizeof(line),"field HD models | %u pack draws, %u projection/depth rejected, %u atlas rejected | %u material draws, %u refined, %u skipped, %u capped | %u attempted, %u to %u vertices | %.2f ms total CPU refinement\n",
+                 counts.matched,counts.layout,counts.atlas,counts.materials,counts.draws,counts.skipped,counts.capped,
+                 counts.attempted,counts.vertices,counts.vertices*4,counts.seconds*1000.);
         write_stats(line);counts={};
     }
 #ifdef GEO_NATIVE_CAPTURE
@@ -4675,7 +4673,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     if(inside||!wglGetCurrentContext()||(!loaded&&!initialize_gl())||
        GetCurrentThreadId()!=thread||wglGetCurrentContext()!=context)return real_swap(handle);
     if(!++memory_frame)memory_frame=1;
-    ++state_frame;
+    ++state_frame;hd_field_models::finish();
     {RECT box{};if(GetClientRect(WindowFromDC(handle),&box)&&box.right>0&&box.bottom>0)window_wide=box.right*3>box.bottom*4+6;}
     clear_foreign_errors("the frame end");
     texture_dump::frame_end();
@@ -4849,7 +4847,6 @@ static BOOL WINAPI swap_hook(HDC handle){
         else {current.layout_override=-1;current.menu_edge=0;
               current.opening=current.field_movie?Frame::Opening::none:opening_screen(current);}
         field_background::movie_exit.resolve(current);
-        hd_field_models::finish(current);
         WideView transition(current,wide_picture());
         // Title and memory-card pages are complete 2D compositions, even
         // when the game reports the same mode as a moving field scene.
@@ -5142,7 +5139,7 @@ static void forget_deleted_context(){
     incident_frame::context_lost();
     incident_history::recent={};
     incident_report::reset(retro_panel::is_open());
-    hd_model_picker::present(false);hd_field_models::spent=0;
+    hd_field_models::finish();
     capture_target=0;test_capture_requested=false;last_swap=0;
     width=height=0;set_interval=nullptr;
     texture_dump::context_lost();

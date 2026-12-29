@@ -66,15 +66,28 @@ static void check_live(GLuint texture,const std::vector<Vertex>& base,const std:
         return hd_field_models::live(GL_TRIANGLES,GLsizei(indices.size()),GL_UNSIGNED_SHORT,indices.data());
     };
     glClear(GL_COLOR_BUFFER_BIT);
-    hd_model_picker::chosen=key;display_settings.hd_models=false;assert(!live());
-    display_settings.hd_models=true;hd_model_picker::chosen=key+1;assert(!live());
-    hd_model_picker::chosen=key;mode=2;assert(!live());
+    display_settings.hd_models=false;assert(!live());
+    display_settings.hd_models=true;mode=2;assert(!live());mode=1;
+    GLuint second=0;glGenTextures(1,&second);glBindTexture(GL_TEXTURE_2D,second);
+    const BYTE solid[]={41,173,222,255};
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,solid);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    assert(!live()); // The first material is known, this texture is not.
     BYTE center[4];glReadPixels(96,96,1,1,GL_RGBA,GL_UNSIGNED_BYTE,center);
     assert(!center[2]&&hd_field_models::totals.draws==0);
-    mode=1;assert(live()&&hd_field_models::totals.draws==1);
+    glBindTexture(GL_TEXTURE_2D,texture);
+    assert(live()&&hd_field_models::totals.draws==1);
     std::vector<BYTE> pixels(expected.size());
     glReadPixels(0,0,192,192,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
     assert(pixels==expected&&glGetError()==GL_NO_ERROR);
+    // Another actor in the same frame uses a different material.
+    texture_dump::hd_pieces[second]={{0,0,1,1,GL_RGBA,{},key+1,1,1}};
+    glBindTexture(GL_TEXTURE_2D,second);
+    assert(live()&&hd_field_models::totals.draws==2);
+    glReadPixels(96,96,1,1,GL_RGBA,GL_UNSIGNED_BYTE,center);
+    assert(!memcmp(center,solid,sizeof(solid))&&glGetError()==GL_NO_ERROR);
+    hd_field_models::finish();
+    glBindTexture(GL_TEXTURE_2D,texture);glDeleteTextures(1,&second);
     texture_dump::hd_pieces.clear();engine=nullptr;engine_layout=&engine_layouts[0];
 }
 

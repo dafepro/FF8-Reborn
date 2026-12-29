@@ -310,7 +310,6 @@ static bool save_file(const wchar_t* path,const RetroSettings& value,int selecte
     }else if(display_row>=Textures&&display_row<=HDAnimations){
         static constexpr const wchar_t* keys[]={L"HDTextures",L"HDBackgrounds",L"HDModels",L"HDAnimations"};
         if(ok)ok=number(temp,L"Display",keys[display_row-Textures],display_value);
-        if(ok&&display_row==HDModels)ok=hd_model_picker::save(temp);
     }else if(display_row==BattleMenus||display_row==GeneralMenus){
         if(ok)ok=number(temp,L"Display",display_row==BattleMenus?L"WideBattleMenus":L"WideMenus",display_value);
     }else if(display_row>=0){
@@ -468,19 +467,9 @@ static void handle_key(UINT key,const wchar_t* path,RetroSettings& s){
         if(persist(path,s,active_profile,-1,Backgrounds,value)){display_settings.hd_backgrounds=value!=0;hd_refresh.store(true);}
         return;
     }
-    if(row==HDAnimations){
-        const bool on=!display_settings.hd_animations;
-        if(persist(path,s,active_profile,-1,row,on))display_settings.hd_animations=on;
-        return;
-    }
-    if(row==HDModels){
-        using namespace hd_model_picker;
-        const bool on=!(activate&&display_settings.hd_models);
-        const uint64_t prior=chosen;
-        if(on&&(!activate||!chosen))chosen=cycle(key==VK_LEFT?-1:1);
-        if(!chosen){chosen=prior;return;}
-        if(persist(path,s,active_profile,-1,row,on)){display_settings.hd_models=on;++revision;}
-        else chosen=prior;
+    if(row==HDModels||row==HDAnimations){
+        bool& on=row==HDModels?display_settings.hd_models:display_settings.hd_animations;
+        if(persist(path,s,active_profile,-1,row,!on))on=!on;
         return;
     }
     if(row==BattleMenus||row==GeneralMenus){

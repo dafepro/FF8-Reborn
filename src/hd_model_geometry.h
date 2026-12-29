@@ -1,5 +1,5 @@
 #pragma once
-// Included after Vertex, inside geo. The caller identifies one opaque player
+// Included after Vertex, inside geo. The caller identifies a field character
 // batch. No GL calls, engine pointers, persistent pose or asset data here.
 namespace hd_model_geometry {
 constexpr size_t max_vertices=12288;

@@ -1,23 +1,29 @@
 #pragma once
-// Runs only on the renderer thread. Capture the mod's selection at draw time,
+// Runs only on the renderer thread. Match a known character material at draw time,
 // before the engine can recycle this texture name for the next character.
 namespace hd_field_models {
 struct Stats {
     unsigned matched=0,layout=0,atlas=0,materials=0,draws=0,vertices=0,skipped=0;
+    unsigned capped=0,attempted=0;
     double seconds=0;
 };
 static Stats totals,window;
-static size_t spent=0;
-static constexpr size_t frame_budget=16384;
-static bool picking(){
-    return retro_panel::is_open()&&retro_panel::selected()==retro_panel::HDModels;
-}
+// One shared budget in the game's draw order. Count even an unsuccessful
+// refinement. Never abort half a batch or go over the output vertex cap.
+static constexpr size_t frame_budget=12288;
+static constexpr double time_limit=.002;
+struct Budget {
+    size_t spent=0;
+    double elapsed=0;
+    bool allows(size_t count)const{return count<=frame_budget-spent&&elapsed<time_limit;}
+};
+static Budget budget;
 static bool field(const Frame& f){
     return f.mode==1&&f.layout()==1&&!f.menu_edge&&!f.field_movie&&f.opening==Frame::Opening::none;
 }
 static bool candidate(GLenum mode,GLsizei count){
     return mode==GL_TRIANGLES&&count>=12&&count%3==0&&size_t(count)<=hd_model_geometry::max_vertices&&
-           (display_settings.hd_models||picking())&&enabled&&loaded&&!inside&&field(current)&&
+           display_settings.hd_models&&enabled&&loaded&&!inside&&field(current)&&
            !texture_dump::hd_pieces.empty();
 }
 // A page with several parts needs UV evidence. Avoid claiming a mixed draw
@@ -69,39 +75,30 @@ static uint64_t material(const Op& op,bool* projected=nullptr){
     return result;
 }
 static bool prepare(Op& op,size_t remaining,std::vector<Vertex>& scratch){
+    const auto n=op.vertices.size();
+    if(!display_settings.hd_models)return false;
+    if(!budget.allows(n)||4*n>remaining){
+        ++window.capped;++totals.capped;return false;
+    }
     ++window.matched;
     bool projected=false;
-    const uint64_t key=material(op,&projected);
-    if(!key){if(projected)++window.atlas;else ++window.layout;return false;}
+    if(!material(op,&projected)){
+        if(projected)++window.atlas;else ++window.layout;
+        return false;
+    }
     ++window.materials;++totals.materials;
-    hd_model_picker::next.add(key);
-    if(!display_settings.hd_models||hd_model_picker::chosen!=key)return false;
-    const auto n=op.vertices.size();
-    bool refined=false;
-    if(n<=frame_budget-spent&&4*n<=remaining){
-        spent+=n;
-        const double start=now();
-        refined=hd_model_geometry::refine(op.vertices.data(),n,scratch);
-        const double cost=now()-start;
-        window.seconds+=cost;totals.seconds+=cost;
-    }
-    if(refined){
-        ++window.draws;++totals.draws;
-        window.vertices+=unsigned(n);totals.vertices+=unsigned(n);
-        op.vertices.swap(scratch);
-    }else{++window.skipped;++totals.skipped;}
-    // A temporary cyan tint marks the selected material while on this row.
-    // Never edit the game's arrays, texture pixels or the saved colour state.
-    const bool preview=picking();
-    if(preview)for(auto& v:op.vertices){
-        v.c[0]*=.25f;v.c[1]=std::max(v.c[1],.9f);v.c[2]=1.f;
-    }
-    return refined||preview;
+    budget.spent+=n;window.attempted+=unsigned(n);
+    const double start=now();
+    const bool refined=hd_model_geometry::refine(op.vertices.data(),n,scratch);
+    const double cost=now()-start;
+    budget.elapsed+=cost;window.seconds+=cost;totals.seconds+=cost;
+    if(!refined){++window.skipped;++totals.skipped;return false;}
+    ++window.draws;++totals.draws;
+    window.vertices+=unsigned(n);totals.vertices+=unsigned(n);
+    op.vertices.swap(scratch);
+    return true;
 }
-static void finish(const Frame& f){
-    hd_model_picker::present(field(f));
-    spent=0;
-}
+static void finish(){budget={};}
 static void submit(const std::vector<Vertex>& stream){
     // The client stack restores pointers. Current values used by disabled
     // attributes on the next draw need their own guard.
@@ -117,7 +114,9 @@ static bool live(GLenum mode,GLsizei count,GLenum type,const void* indices){
     if(prior!=GL_TEXTURE0)pActiveTexture(GL_TEXTURE0);
     const GLint id=active_binding();
     if(prior!=GL_TEXTURE0)pActiveTexture(prior);
-    if(!texture_dump::hd_pieces.count(id)||game_mode()!=1)return false;
+    if(!texture_dump::hd_pieces.count(id))return false;
+    if(!budget.allows(size_t(count))){++window.capped;++totals.capped;return false;}
+    if(game_mode()!=1)return false;
     const GLint fbo=world_bindings::draw_target();
     if(!fbo)return false;
     static Op op;

@@ -8,13 +8,11 @@ Both experiments start off. Open **Reborn → Display** during a playable field 
 
 ### HD models
 
-1. Install the HD texture pack if it is missing. The renderer uses its list of known materials even when texture upscaling is switched off.
-2. Stand where you can see the outfit you want. Select **HD models**. Use **Left / Right** to cycle through visible materials. The number shows your selection and the total available. Look for a temporary cyan tint while the row is selected.
-3. Move off the row to remove the tint. Return and press **A / Enter** to switch smoothing off or back on. The last material is remembered across rooms and game launches.
+Install the HD texture pack, then turn on **HD models** to smooth all supported town characters. Texture upscaling can stay off. The renderer uses the pack’s list of known materials to distinguish character geometry from scenery. It leaves battles, movies, the world map and interface elements alone.
 
-The renderer subdivides matching curved triangles into four smaller ones and adjusts shared edges. It retains each original corner, follows the existing pose, and interpolates the existing texture coordinates. The effect is most visible on curved surfaces close to the camera. Open edges, hard creases and unsafe batches keep their original shape. It includes no replacement character files.
+The renderer subdivides each eligible triangle into four and adjusts curved edges. It retains the original corners, follows the existing pose and interpolates the texture coordinates. The effect is most visible on curved surfaces close to the camera. Open edges, hard creases and unsafe batches keep their original shape. The mod includes no replacement character files.
 
-The game supplies a texture identity at draw time. Another instance wearing exactly the same material can match too. A different costume or another texture on the same character can require a new selection. If the picker finds no compatible material, try a different view and use the local report to record the scene. Movies, battles and the world map use other drawing paths.
+The characters share a limit of 12,288 input vertices per frame. After 2 ms of CPU refinement time the renderer stops starting new batches until the next frame. A batch already in progress can finish. Crowded scenes may therefore mix refined and original geometry. The game keeps its original draw order.
 
 ### HD animations
 
@@ -22,7 +20,7 @@ Set **Frame rate** to **60 FPS**, switch off the game's **3×** speed and enable
 
 ### Checking a scene
 
-**Local bug report** records the number of recognized model draws, refinements, skipped batches, animation transitions and blended ticks. The session log includes `field HD models` and `field HD animations` entries. A selection tint only confirms the material match. Check the refinement counter to verify that the geometry actually changed. CPU refinement time excludes the GPU draw.
+**Local bug report** records the number of recognized model draws, refinements, skipped batches, animation transitions and blended ticks. The session log includes `field HD models` and `field HD animations` entries. Check the refinement counter for actual geometry changes and the capped count for batches left at their original detail level. CPU refinement time excludes the GPU draw.
 
 ## World map in v1.7.8-qt.3
 

@@ -5,7 +5,6 @@
 
 using namespace geo;
 namespace hd=hd_field_models;
-namespace pick=hd_model_picker;
 namespace tex=texture_dump;
 
 static Op sample(GLint texture){
@@ -41,18 +40,8 @@ int main(){
     const auto n=source.vertices.size();
     auto eligible=[&]{return hd::candidate(GL_TRIANGLES,GLsizei(n));};
     assert(!eligible());
-    retro_panel::open=true;retro_panel::row=retro_panel::HDModels;
-    assert(eligible());
     assert(!hd::prepare(source,MAX_VERTICES,scratch));
-    assert(pick::next.count==1&&pick::next.keys[0]==key);
-    hd::finish(current);
-    assert(pick::visible.index(key)==0);
-    pick::chosen=key;display_settings.hd_models=true;
-    auto preview=source;
-    assert(hd::prepare(preview,MAX_VERTICES,scratch)&&preview.vertices[0].c[0]<1);
-    hd::finish(current);
-    retro_panel::open=false;
-
+    display_settings.hd_models=true;
     for(int mode:{0,2,3,6,3003,-1}){current.mode=mode;assert(!eligible());}
     current.mode=1;
     current.field_movie=true;assert(!eligible());current.field_movie=false;
@@ -61,20 +50,26 @@ int main(){
     assert(!hd::candidate(GL_TRIANGLE_STRIP,96)&&!hd::candidate(GL_TRIANGLES,6));
     assert(eligible());
     auto npc_draw=sample(72),resolved=source;
-    assert(!hd::prepare(npc_draw,MAX_VERTICES,scratch));
+    assert(hd::prepare(npc_draw,MAX_VERTICES,scratch));
     assert(hd::prepare(resolved,MAX_VERTICES,scratch));
     assert(resolved.vertices.size()==4*n&&resolved.vertices[0].c[0]==1);
-    assert(npc_draw.vertices.size()==n&&npc_draw.vertices[0].c[0]==1);
+    assert(npc_draw.vertices.size()==4*n&&npc_draw.vertices[0].c[0]==1);
+    assert(hd::budget.spent==2*n&&hd::totals.draws==2);
     auto limited=source;
     assert(!hd::prepare(limited,4*n-1,scratch)&&limited.vertices.size()==n);
-    hd::spent=hd::frame_budget;
-    assert(!hd::prepare(limited,MAX_VERTICES,scratch));
-    hd::finish(current);assert(hd::spent==0);
-    assert(pick::visible.count==2&&pick::cycle(-1)==npc&&pick::cycle(1)==npc);
-
-    // New texture name, same material. Reused name, different material.
+    hd::budget.spent=hd::frame_budget-n+1;
+    assert(!hd::prepare(limited,MAX_VERTICES,scratch)&&limited.vertices.size()==n);
+    hd::finish();assert(!hd::budget.spent&&!hd::budget.elapsed);
+    hd::budget.elapsed=hd::time_limit;
+    assert(!hd::prepare(limited,MAX_VERTICES,scratch)&&hd::totals.capped==3);
+    hd::finish();
+    // A full batch must fit, including the final permitted vertex.
+    hd::budget.spent=hd::frame_budget-n;
+    assert(hd::prepare(limited,MAX_VERTICES,scratch)&&hd::budget.spent==hd::frame_budget);
+    hd::finish();
+    // A texture ID is only eligible while it holds a recognized material.
     tex::hd_pieces[85]=tex::hd_pieces[71];
-    tex::hd_pieces[71]=tex::hd_pieces[72];
+    tex::forget_part(71);
     assert(!hd::prepare(source,MAX_VERTICES,scratch));
     auto renamed=sample(85);
     assert(hd::prepare(renamed,MAX_VERTICES,scratch));
@@ -96,7 +91,7 @@ int main(){
     for(int i=0;i<3;++i)atlas.vertices[i].uv[0][0]-=.5f;
     assert(!hd::material(atlas));
     tex::forget_part(85);assert(!hd::material(atlas));
-    current.mode=2;hd::finish(current);
-    assert(!pick::visible.count&&pick::chosen==key);
-    puts("HD field model selection, material isolation, native fallback, picker and vertex budget passed.");
+    current.mode=2;hd::finish();
+    assert(!eligible());
+    puts("Multiple town characters, material isolation, native fallback and shared frame budget passed.");
 }
