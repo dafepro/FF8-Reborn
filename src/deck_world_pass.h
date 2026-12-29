@@ -61,18 +61,6 @@ static bool direct_world_frame(){
     }
     return pass.active;
 }
-static void submit_world_layer(const Vertex* vertices,GLsizei count,GLenum mode){
-    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-    pBindBuffer(GL_ARRAY_BUFFER,0);
-    glEnableClientState(GL_VERTEX_ARRAY);glVertexPointer(4,GL_FLOAT,sizeof(Vertex),vertices->p);
-    glEnableClientState(GL_COLOR_ARRAY);glColorPointer(4,GL_FLOAT,sizeof(Vertex),vertices->c);
-    glEnableClientState(GL_NORMAL_ARRAY);glNormalPointer(GL_FLOAT,sizeof(Vertex),vertices->n);
-    for(int j=0;j<4;j++){
-        pClientActiveTexture(GL_TEXTURE0+j);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        glTexCoordPointer(4,GL_FLOAT,sizeof(Vertex),vertices->uv[j]);
-    }
-    glDrawArrays(mode,0,count);glPopClientAttrib();
-}
 static void draw_world_geometry(const WideView& view,GLenum mode,GLsizei count,GLenum type,const void* indices,
                                 GLuint framebuffer,GLuint output,double began=0){
     Op op;op.mode=mode;
@@ -167,7 +155,7 @@ static void draw_world_geometry(const WideView& view,GLenum mode,GLsizei count,G
         const double setup=now()-began;
         deck_world.setup_seconds+=setup;deck_world.wait_credit+=setup;
     }
-    if(edited)submit_world_layer(edited,edited_count,mode);
+    if(edited)submit_vertex_stream(edited,edited_count,mode);
     else real_draw(mode,count,type,indices);
     glMatrixMode(GL_PROJECTION);glLoadMatrixf(s.projection);glMatrixMode(matrix_mode);
     if(s.scissor_on&&(s.scissor[0]!=0||s.scissor[2]!=view.scene_width))

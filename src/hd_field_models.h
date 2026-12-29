@@ -2,15 +2,20 @@
 // Runs only on the renderer thread. Match a known character material at draw time,
 // before the engine can recycle this texture name for the next character.
 namespace hd_field_models {
-struct Stats {
-    unsigned matched=0,layout=0,atlas=0,materials=0,draws=0,vertices=0,skipped=0;
-    unsigned capped=0,attempted=0;
+struct DrawCounts {
+    unsigned recognized=0,refined=0,skipped=0,capped=0;
+};
+static DrawCounts totals;
+// Detailed costs are logged per interval. Only draw counts go into reports.
+struct Interval : DrawCounts {
+    unsigned candidates=0,layout_rejected=0,atlas_rejected=0;
+    unsigned attempted_vertices=0,refined_vertices=0;
     double seconds=0;
 };
-static Stats totals,window;
+static Interval interval;
 // One shared budget in the game's draw order. Count even an unsuccessful
 // refinement. Never abort half a batch or go over the output vertex cap.
-static constexpr size_t frame_budget=12288;
+static constexpr size_t frame_budget=hd_model_geometry::max_vertices;
 static constexpr double time_limit=.002;
 struct Budget {
     size_t spent=0;
@@ -78,32 +83,32 @@ static bool prepare(Op& op,size_t remaining,std::vector<Vertex>& scratch){
     const auto n=op.vertices.size();
     if(!display_settings.hd_models)return false;
     if(!budget.allows(n)||4*n>remaining){
-        ++window.capped;++totals.capped;return false;
+        ++interval.capped;++totals.capped;return false;
     }
-    ++window.matched;
+    ++interval.candidates;
     bool projected=false;
     if(!material(op,&projected)){
-        if(projected)++window.atlas;else ++window.layout;
+        if(projected)++interval.atlas_rejected;else ++interval.layout_rejected;
         return false;
     }
-    ++window.materials;++totals.materials;
-    budget.spent+=n;window.attempted+=unsigned(n);
+    ++interval.recognized;++totals.recognized;
+    budget.spent+=n;interval.attempted_vertices+=unsigned(n);
     const double start=now();
     const bool refined=hd_model_geometry::refine(op.vertices.data(),n,scratch);
     const double cost=now()-start;
-    budget.elapsed+=cost;window.seconds+=cost;totals.seconds+=cost;
-    if(!refined){++window.skipped;++totals.skipped;return false;}
-    ++window.draws;++totals.draws;
-    window.vertices+=unsigned(n);totals.vertices+=unsigned(n);
+    budget.elapsed+=cost;interval.seconds+=cost;
+    if(!refined){++interval.skipped;++totals.skipped;return false;}
+    ++interval.refined;++totals.refined;
+    interval.refined_vertices+=unsigned(n);
     op.vertices.swap(scratch);
     return true;
 }
-static void finish(){budget={};}
+static void reset_budget(){budget={};}
 static void submit(const std::vector<Vertex>& stream){
     // The client stack restores pointers. Current values used by disabled
     // attributes on the next draw need their own guard.
     glPushAttrib(GL_CURRENT_BIT);
-    submit_world_layer(stream.data(),GLsizei(stream.size()),GL_TRIANGLES);
+    submit_vertex_stream(stream.data(),GLsizei(stream.size()),GL_TRIANGLES);
     glPopAttrib();
 }
 static bool live(GLenum mode,GLsizei count,GLenum type,const void* indices){
@@ -115,7 +120,7 @@ static bool live(GLenum mode,GLsizei count,GLenum type,const void* indices){
     const GLint id=active_binding();
     if(prior!=GL_TEXTURE0)pActiveTexture(prior);
     if(!texture_dump::hd_pieces.count(id))return false;
-    if(!budget.allows(size_t(count))){++window.capped;++totals.capped;return false;}
+    if(!budget.allows(size_t(count))){++interval.capped;++totals.capped;return false;}
     if(game_mode()!=1)return false;
     const GLint fbo=world_bindings::draw_target();
     if(!fbo)return false;

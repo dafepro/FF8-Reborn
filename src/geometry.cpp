@@ -3106,7 +3106,20 @@ static void count_shader_queries(){
     counted_GetUniformLocation=pGetUniformLocation;pGetUniformLocation=diagnostic_GetUniformLocation;
 }
 #endif
-static void submit_world_layer(const Vertex*,GLsizei,GLenum);
+// Field model refinement and the direct world pass both supply a complete
+// vertex stream. Restore the game's client arrays after submitting it.
+static void submit_vertex_stream(const Vertex* vertices,GLsizei count,GLenum mode){
+    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+    pBindBuffer(GL_ARRAY_BUFFER,0);
+    glEnableClientState(GL_VERTEX_ARRAY);glVertexPointer(4,GL_FLOAT,sizeof(Vertex),vertices->p);
+    glEnableClientState(GL_COLOR_ARRAY);glColorPointer(4,GL_FLOAT,sizeof(Vertex),vertices->c);
+    glEnableClientState(GL_NORMAL_ARRAY);glNormalPointer(GL_FLOAT,sizeof(Vertex),vertices->n);
+    for(int j=0;j<4;j++){
+        pClientActiveTexture(GL_TEXTURE0+j);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexCoordPointer(4,GL_FLOAT,sizeof(Vertex),vertices->uv[j]);
+    }
+    glDrawArrays(mode,0,count);glPopClientAttrib();
+}
 #include "hd_field_models.h"
 static const Op* record_draw(GLenum mode,GLsizei count,GLenum type,const void*indices) {
     const double split_start=now();
@@ -3957,11 +3970,11 @@ static void stats(){static double last=0;static unsigned ps=0;
     char line[320];snprintf(line,sizeof(line),
         "source %.2f/s | parity pass %u fail %u\n",(sources-ps)/(t-last),parity_ok,parity_fail);
     write_stats(line);ps=sources;last=t;
-    if(display_settings.hd_models||hd_field_models::window.matched){
-        auto& counts=hd_field_models::window;
+    if(display_settings.hd_models||hd_field_models::interval.candidates||hd_field_models::interval.capped){
+        auto& counts=hd_field_models::interval;
         snprintf(line,sizeof(line),"field HD models | %u pack draws, %u projection/depth rejected, %u atlas rejected | %u material draws, %u refined, %u skipped, %u capped | %u attempted, %u to %u vertices | %.2f ms total CPU refinement\n",
-                 counts.matched,counts.layout,counts.atlas,counts.materials,counts.draws,counts.skipped,counts.capped,
-                 counts.attempted,counts.vertices,counts.vertices*4,counts.seconds*1000.);
+                 counts.candidates,counts.layout_rejected,counts.atlas_rejected,counts.recognized,counts.refined,counts.skipped,counts.capped,
+                 counts.attempted_vertices,counts.refined_vertices,counts.refined_vertices*4,counts.seconds*1000.);
         write_stats(line);counts={};
     }
 #ifdef GEO_NATIVE_CAPTURE
@@ -4510,8 +4523,9 @@ static void draw_title_fire(GLuint target,const std::array<int,4>& src,
     glScissor(dx+dw-inset,y,w-(dx+dw-inset),rows);fullscreen_triangle();
     if(pipeline.bind_sampler)pipeline.bind_sampler(0,sampler);
 }
-// When a scene changes, its replay may not be validated yet. Scale this swap's actual image, never an old parity sample.
 #include "field_scroll.h"
+// Scale the current swap's composed image, including when a scene change
+// leaves no validated replay available.
 static bool present_native_layout(const Frame& f,const WideView& v,GLuint target=0,field_scroll::Shift shift={}){
     const bool field=f.layout()==1;
     const bool results=f.mode==after_battle_mode;
@@ -4557,9 +4571,6 @@ static bool present_native_layout(const Frame& f,const WideView& v,GLuint target
     glClearColor(0,0,0,1);real_clear(GL_COLOR_BUFFER_BIT);
     pBindFramebuffer(GL_READ_FRAMEBUFFER,encounter_native.fbo);glReadBuffer(GL_COLOR_ATTACHMENT0);
     field_scroll::paint(sx,sy,sw,sh,dx,dy,dw,dh,h,shift);
-    field_scroll::last=shift;
-    if(shift.follow)++field_scroll::sampled;
-    if(shift.x||shift.y)++field_scroll::corrected;
     if(f.opening==Frame::Opening::white_title&&dx>0){
         // Continue the actual edge pixels, including fades, without changing
         // the logo's aspect ratio or the user's chosen display filter.
@@ -4679,7 +4690,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     if(inside||!wglGetCurrentContext()||(!loaded&&!initialize_gl())||
        GetCurrentThreadId()!=thread||wglGetCurrentContext()!=context)return real_swap(handle);
     if(!++memory_frame)memory_frame=1;
-    ++state_frame;hd_field_models::finish();
+    ++state_frame;hd_field_models::reset_budget();
     {RECT box{};if(GetClientRect(WindowFromDC(handle),&box)&&box.right>0&&box.bottom>0)window_wide=box.right*3>box.bottom*4+6;}
     clear_foreign_errors("the frame end");
     texture_dump::frame_end();
@@ -4714,7 +4725,6 @@ static BOOL WINAPI swap_hook(HDC handle){
     double t=now(),dt=last_swap?t-last_swap:0;last_swap=t;sources++;
     bool native_endpoint=false,published=false,native_scaled=false;
     field_scroll::Shift scroll{};
-    field_scroll::last={};
     bool measure_world=false,entering_battle=false;
     try {
         int mode=game_mode();
@@ -5005,6 +5015,7 @@ static BOOL WINAPI swap_hook(HDC handle){
     double filter_seconds=0;
     const bool time_filter=deck_renderer&&wide_picture();
     result=timed_swap(handle,native_scaled,time_filter?&filter_seconds:nullptr);
+    if(result)field_scroll::observe(current,native_scaled?scroll:field_scroll::Shift{});
     if(native_scaled)blit(encounter_native.fbo,0,width,height,width,height,GL_COLOR_BUFFER_BIT);
     deck_native_layout_wait=deck_renderer&&wide_picture()&&(native_endpoint||native_scaled)&&(current.mode>=1&&current.mode<=3||current.mode==6);
     if(deck_native_layout_wait)
@@ -5149,8 +5160,9 @@ static void forget_deleted_context(){
     qa_tiny={};
     incident_frame::context_lost();
     incident_history::recent={};
+    field_scroll::last_field={};
     incident_report::reset(retro_panel::is_open());
-    hd_field_models::finish();
+    hd_field_models::reset_budget();
     capture_target=0;test_capture_requested=false;last_swap=0;
     width=height=0;set_interval=nullptr;
     texture_dump::context_lost();

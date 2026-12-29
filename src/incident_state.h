@@ -124,7 +124,7 @@ static std::string snapshot(){
          room(bg::field?bg::field->name:nullptr).c_str(),bg::canvases_large);
     const auto& models=hd_field_models::totals;
     line(out,"Field HD models=%d draws=%u refined=%u skipped=%u capped=%u",
-         s.hd_models,models.materials,models.draws,models.skipped,models.capped);
+         s.hd_models,models.recognized,models.refined,models.skipped,models.capped);
     line(out,"QoL QuickRewards=%d ReuseHand=%d QuickRematch=%d CardTarget=%d Draw100=%d GFAP=%d",
          s.quick_rewards,s.reuse_hand,s.quick_rematch,s.card_target,s.draw_100,s.ap_multiplier);
     line(out,"FPS setting=%s measured=%s",s.fps_setting?std::to_string(s.fps_setting).c_str():"original",
@@ -137,9 +137,12 @@ static std::string snapshot(){
     if(mode==1&&s.hd_animations&&motion.prior.model)
         line(out,"Field pose clip=%u cursor=%u blend_tick=%u blocked=%u",
              unsigned(motion.prior.clip),unsigned(motion.prior.cursor),motion.age,motion.stride.blocked);
-    line(out,"Field camera hook=%d follow=%d correction_px=%d,%d sampled=%u corrected=%u",
-         rate::field_camera::installed,field_scroll::last.follow,field_scroll::last.x,field_scroll::last.y,
-         field_scroll::sampled,field_scroll::corrected);
+    line(out,"Field camera hook=%d sampled=%u corrected=%u",
+         rate::field_camera::installed,field_scroll::sampled,field_scroll::corrected);
+    const auto& camera=field_scroll::last_field;
+    if(mode==1&&f.mode==1&&f.layout()==1&&camera.frame)
+        line(out,"Field camera before panel frame=%u follow=%d correction_px=%d,%d",
+             camera.frame,camera.shift.follow,camera.shift.x,camera.shift.y);
     line(out,"Field stride contact_hook=%d paused_ticks=%u resumes=%u",
          rate::field_contact::installed,rate::hd_locomotion::pauses,rate::hd_locomotion::resumes);
     line(out,"Field turns blended=%u analog_hook=%d reads=%u matched=%u intermediate=%u",

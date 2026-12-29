@@ -58,19 +58,22 @@ int main(){
     assert(hd::prepare(resolved,MAX_VERTICES,scratch));
     assert(resolved.vertices.size()==4*n&&resolved.vertices[0].c[0]==1);
     assert(npc_draw.vertices.size()==4*n&&npc_draw.vertices[0].c[0]==1);
-    assert(hd::budget.spent==2*n&&hd::totals.draws==2);
+    assert(hd::budget.spent==2*n&&hd::totals.refined==2);
+    assert(hd::interval.recognized==2&&hd::interval.refined_vertices==2*n);
+    hd::interval={}; // Flushing the log preserves the report and frame budget.
+    assert(hd::totals.recognized==2&&hd::totals.refined==2&&hd::budget.spent==2*n);
     auto limited=source;
     assert(!hd::prepare(limited,4*n-1,scratch)&&limited.vertices.size()==n);
     hd::budget.spent=hd::frame_budget-n+1;
     assert(!hd::prepare(limited,MAX_VERTICES,scratch)&&limited.vertices.size()==n);
-    hd::finish();assert(!hd::budget.spent&&!hd::budget.elapsed);
+    hd::reset_budget();assert(!hd::budget.spent&&!hd::budget.elapsed);
     hd::budget.elapsed=hd::time_limit;
     assert(!hd::prepare(limited,MAX_VERTICES,scratch)&&hd::totals.capped==3);
-    hd::finish();
+    hd::reset_budget();
     // A full batch must fit, including the final permitted vertex.
     hd::budget.spent=hd::frame_budget-n;
     assert(hd::prepare(limited,MAX_VERTICES,scratch)&&hd::budget.spent==hd::frame_budget);
-    hd::finish();
+    hd::reset_budget();
     // A texture ID is only eligible while it holds a recognized material.
     tex::hd_pieces[85]=tex::hd_pieces[71];
     tex::forget_part(71);
@@ -95,7 +98,7 @@ int main(){
     for(int i=0;i<3;++i)atlas.vertices[i].uv[0][0]-=.5f;
     assert(!hd::material(atlas));
     tex::forget_part(85);assert(!hd::material(atlas));
-    current.mode=2;hd::finish();
+    current.mode=2;hd::reset_budget();
     assert(!eligible());
     puts("Multiple town characters, material isolation, native fallback and shared frame budget passed.");
 }

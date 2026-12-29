@@ -43,6 +43,32 @@ int main(){
     assert(has("live=2 (bgroad)")&&has("resident=1 (bgroom)")&&has("previous_field=1 phase=6 fade=1"));
     assert(has("Dialogue unavailable"));
 
+    // The panel disables correction on its opening swap. The report must
+    // describe the preceding field frame, including when no shift was drawn.
+    state_frame=40;
+    field_scroll::observe(current,{-3,2,true});
+    retro_panel::open=true;
+    ++state_frame;
+    field_scroll::observe(current,{});
+    report=incident_state::snapshot();
+    assert(has("Field camera before panel frame=40 follow=1 correction_px=-3,2"));
+    assert(has("sampled=1 corrected=1"));
+    retro_panel::open=false;
+    ++state_frame;
+    field_scroll::observe(current,{});
+    report=incident_state::snapshot();
+    assert(has("Field camera before panel frame=42 follow=0 correction_px=0,0"));
+    ++state_frame;
+    field_scroll::observe(current,{0,0,true});
+    ++state_frame;
+    current.layout_override=6;
+    report=incident_state::snapshot();
+    assert(!has("Field camera before panel"));
+    field_scroll::observe(current,{});
+    current.layout_override=-1;
+    report=incident_state::snapshot();
+    assert(!has("Field camera before panel")&&has("sampled=2 corrected=1"));
+
     constexpr uint32_t state=0x10000,list=0x11000;
     put(dialog::state_ptr,state);put<uint8_t>(state+0xd2,2);
     put<uint8_t>(state+0xd3,3);put<uint8_t>(state+0xd4,1);

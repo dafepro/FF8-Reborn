@@ -3,8 +3,18 @@
 // fraction once, on the same swap, after actors, masks and tiles are drawn.
 namespace field_scroll {
 struct Shift {int x=0,y=0;bool follow=false;};
-static Shift last{};
+struct Presented {unsigned frame;Shift shift;};
+static Presented last_field{};
 static unsigned sampled=0,corrected=0;
+// Opening the report panel disables camera correction. Keep the last
+// field frame shown before it opened, including an uncorrected frame.
+static void observe(const Frame& f,Shift shown){
+    if(f.mode!=1||f.layout()!=1){last_field={};return;}
+    if(retro_panel::is_open())return;
+    last_field={state_frame,shown};
+    if(shown.follow)++sampled;
+    if(shown.x||shown.y)++corrected;
+}
 #ifdef GEO_NATIVE_CAPTURE
 static Shift position(const Frame& f,int width,int height,const engine_rate::field_camera::Sample& s){
     if(!s.valid||f.mode!=1||f.layout()!=1||!f.valid||f.field_movie||f.menu_edge||

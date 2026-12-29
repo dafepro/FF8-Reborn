@@ -74,19 +74,19 @@ static void check_live(GLuint texture,const std::vector<Vertex>& base,const std:
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
     assert(!live()); // The first material is known, this texture is not.
     BYTE center[4];glReadPixels(96,96,1,1,GL_RGBA,GL_UNSIGNED_BYTE,center);
-    assert(!center[2]&&hd_field_models::totals.draws==0);
+    assert(!center[2]&&hd_field_models::totals.refined==0);
     glBindTexture(GL_TEXTURE_2D,texture);
-    assert(live()&&hd_field_models::totals.draws==1);
+    assert(live()&&hd_field_models::totals.refined==1);
     std::vector<BYTE> pixels(expected.size());
     glReadPixels(0,0,192,192,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
     assert(pixels==expected&&glGetError()==GL_NO_ERROR);
     // Another actor in the same frame uses a different material.
     texture_dump::hd_pieces[second]={{0,0,1,1,GL_RGBA,{},key+1,1,1}};
     glBindTexture(GL_TEXTURE_2D,second);
-    assert(live()&&hd_field_models::totals.draws==2);
+    assert(live()&&hd_field_models::totals.refined==2);
     glReadPixels(96,96,1,1,GL_RGBA,GL_UNSIGNED_BYTE,center);
     assert(!memcmp(center,solid,sizeof(solid))&&glGetError()==GL_NO_ERROR);
-    hd_field_models::finish();
+    hd_field_models::reset_budget();
     glBindTexture(GL_TEXTURE_2D,texture);glDeleteTextures(1,&second);
     texture_dump::hd_pieces.clear();engine=nullptr;engine_layout=&engine_layouts[0];
 }
