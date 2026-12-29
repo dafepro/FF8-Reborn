@@ -125,6 +125,23 @@ int main(){
     filter_game_pad(ERROR_SUCCESS,1,&stick);
     assert(!stick.Gamepad.sThumbLY&&stick.Gamepad.wButtons==XINPUT_GAMEPAD_DPAD_DOWN);
     rematch_capture=false;
+    // Either feature can have a saved fork choice while the other still
+    // inherits a value from the upstream Cheats menu.
+    assert(number(path,L"Cheats",L"Draw100",1)&&number(path,L"Cheats",L"GFAP",2));
+    assert(number(path,L"Battle",L"GFAP",4));
+    display_settings.load(path);
+    assert(!display_settings.draw_100&&display_settings.ap_multiplier==4);
+    assert(WritePrivateProfileStringW(L"Battle",L"Draw100",nullptr,path));
+    display_settings.load(path);
+    assert(display_settings.draw_100&&display_settings.ap_multiplier==4);
+    assert(WritePrivateProfileStringW(L"Battle",L"GFAP",nullptr,path));
+    assert(number(path,L"Cheats",L"Draw100",0)&&number(path,L"Cheats",L"GFAP",1));
+    display_settings.load(path);
+    assert(!display_settings.draw_100&&display_settings.ap_multiplier==1);
+    assert(number(path,L"Cheats",L"GFAP",4));
+    display_settings.load(path);assert(display_settings.ap_multiplier==4);
+    assert(number(path,L"Cheats",L"GFAP",8));
+    display_settings.load(path);assert(display_settings.ap_multiplier==1);
     assert(DeleteFileW(path));
 
     for(int i=0;i<=int(menu_locale::Language::Japanese);++i){

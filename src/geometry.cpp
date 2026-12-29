@@ -141,8 +141,14 @@ void DisplaySettings::load(const wchar_t* path){
     quick_rematch=GetPrivateProfileIntW(L"TripleTriad",L"QuickRematch",1,path)==1;
     const int target=GetPrivateProfileIntW(L"TripleTriad",L"CardTarget",card_recipes::elnoyle,path);
     card_target=card_recipes::valid(target)?target:-1;
-    draw_100=GetPrivateProfileIntW(L"Battle",L"Draw100",1,path)==1;
-    const int ap=GetPrivateProfileIntW(L"Battle",L"GFAP",2,path);
+    // Reborn stores the same options under Cheats. Import each setting only
+    // until the player has saved a Quick Triad preference for that option.
+    const auto battle_setting=[&](const wchar_t* key,int fallback){
+        const int reborn=GetPrivateProfileIntW(L"Cheats",key,fallback,path);
+        return int(GetPrivateProfileIntW(L"Battle",key,reborn,path));
+    };
+    draw_100=battle_setting(L"Draw100",1)==1;
+    const int ap=battle_setting(L"GFAP",2);
     ap_multiplier=ap==2||ap==4?ap:1;
     hd_textures=GetPrivateProfileIntW(L"Display",L"HDTextures",1,path)!=0;
     hd_backgrounds=GetPrivateProfileIntW(L"Display",L"HDBackgrounds",1,path)!=0;
